@@ -59,6 +59,10 @@ var rewind_peak_age := 0
 var rewind_trail := []
 var broken_tether := []
 var rewind_sound_cd := 0.0
+var rewind_elapsed := 0.0
+var rewind_accum := 0.0
+var rewind_sweet_spot := false
+var rewound_chrono := {} # Chrono-lever indices that stay ON across Shift rewind!
 
 var snap_coyote := 0.0
 var snap_coyote_vel := Vector2.ZERO
@@ -70,6 +74,10 @@ var cam_pos := Vector2.ZERO
 var cam_zoom := 1.0
 var vista_zoom_on := false
 var cam_offset := Vector2.ZERO
+var cam_look_x := 0.0
+var cam_look_target := 0.0
+var cam_dir_last := 0
+var cam_dir_hold := 0.0
 
 # Cinema Highlight Replay
 var replaying := false
@@ -208,12 +216,42 @@ func _target_camera_for(cur_w: World, z := -1.0) -> Vector2:
 	var focus := cur_w.active()
 	if replaying and cur_w.win and cur_w.striker >= 0 and cur_w.striker < cur_w.people.size():
 		focus = cur_w.people[cur_w.striker]
-	var look_x := float(focus.face) * 140.0 if not focus.dead else 0.0
+	var look_x := cam_look_x if not focus.dead else 0.0
 	var tx := clampf(focus.p.x + look_x - view_w * 0.5, 0.0, max_x)
 	var ty := clampf(focus.p.y - view_h * 0.58, 0.0, max_y)
 	return Vector2(tx, ty)
 
+func _update_camera_look(cur_w: World, delta: float) -> void:
+	if cur_w == null or vista_zoom_on:
+		cam_look_target = 0.0
+		cam_look_x = lerpf(cam_look_x, 0.0, 1.0 - exp(-3.5 * delta))
+		return
+	var focus := cur_w.active()
+	if replaying and cur_w.win and cur_w.striker >= 0 and cur_w.striker < cur_w.people.size():
+		focus = cur_w.people[cur_w.striker]
+	if focus.dead:
+		cam_dir_hold = 0.0
+		cam_look_target = 0.0
+	elif absf(focus.v.x) > 85.0:
+		var move_dir := 1 if focus.v.x > 0.0 else -1
+		if move_dir == cam_dir_last:
+			cam_dir_hold += delta
+		else:
+			cam_dir_last = move_dir
+			cam_dir_hold = 0.0
+		if cam_dir_hold >= 0.22:
+			cam_look_target = float(move_dir) * 78.0
+	else:
+		cam_dir_hold = 0.0
+		# Gently settle near current side rather than snapping back to center when paused briefly
+		cam_look_target = lerpf(cam_look_target, 0.0, 1.0 - exp(-0.8 * delta))
+	cam_look_x = lerpf(cam_look_x, cam_look_target, 1.0 - exp(-2.4 * delta))
+
 func _snap_camera() -> void:
+	cam_look_x = 0.0
+	cam_look_target = 0.0
+	cam_dir_last = 0
+	cam_dir_hold = 0.0
 	cam_zoom = _target_zoom_for(room)
 	cam_pos = _target_camera_for(room, cam_zoom)
 
@@ -325,6 +363,10 @@ func _reset(keep_spec := false) -> void:
 	rewind_vel = Vector2.ZERO
 	rewind_peak_vel = Vector2.ZERO
 	rewind_trail.clear()
+	rewind_elapsed = 0.0
+	rewind_accum = 0.0
+	rewind_sweet_spot = false
+	rewound_chrono.clear()
 	snap_coyote = 0.0
 	snap_coyote_vel = Vector2.ZERO
 	snap_coyote_trail.clear()
@@ -366,13 +408,16 @@ func _mid_loop_split() -> bool:
 		return false
 	var split_tick := room.tick
 	var split_pos := anchor_player_p if anchor_active else room.active().p
+	var split_chrono := rewound_chrono.keys()
 	persisted_stack.append(persisted.duplicate(true))
 	persisted = room.export_persisted()
 	attempts.append(rewound_backup.duplicate(true))
-	learned["echo"] = true
-	learned["split"] = true
+	mark_learned("echo")
+	mark_learned("split")
 	cur_spec = {"tick": split_tick, "pos": split_pos, "vel": Vector2.ZERO}
 	_reset(true)
+	if not split_chrono.is_empty():
+		cur_pins[split_tick] = {"chrono_levers": split_chrono}
 	running = true
 	for _t in split_tick:
 		if room.tick % 60 == 0:
@@ -402,8 +447,16 @@ func _trigger_rewind_snap() -> bool:
 			sfx("dull_snap")
 		return false
 	var trail_src := rewind_trail.duplicate() if rewinding else snap_coyote_trail.duplicate()
+	var hit_sweet := rewinding and rewind_sweet_spot
+	var keep_chrono := rewound_chrono.keys()
+	if hit_sweet:
+		snap_v = Vector2(clampf(snap_v.x * 1.05, -650.0, 650.0), clampf(snap_v.y * 1.06, -1240.0, 620.0))
 	rewinding = false
 	rewound_backup = {}
+	rewind_elapsed = 0.0
+	rewind_accum = 0.0
+	rewind_sweet_spot = false
+	rewound_chrono.clear()
 	snap_coyote = 0.0
 	snap_coyote_vel = Vector2.ZERO
 	broken_tether = [clock, trail_src]
@@ -411,9 +464,13 @@ func _trigger_rewind_snap() -> bool:
 	snap_coyote_trail.clear()
 	gated |= World.JUMP
 	pulse = 0
-	learned["snap"] = true
+	mark_learned("snap")
 	var snap_tick := room.tick
 	cur_snaps[snap_tick] = snap_v
+	if not keep_chrono.is_empty():
+		cur_pins[snap_tick] = {"chrono_levers": keep_chrono}
+		for li in keep_chrono:
+			room.levers[int(li)].on = true
 	running = true
 	if room.tick % 60 == 0:
 		frames[room.tick] = room.freeze()
@@ -423,6 +480,8 @@ func _trigger_rewind_snap() -> bool:
 	track.append(0)
 	_advance(0)
 	_handle_events()
+	if hit_sweet:
+		sfx("snap", 1.15, 1.5)
 	return true
 
 func _start_cinema_replay() -> void:
@@ -701,6 +760,13 @@ func _begin_rewind() -> void:
 	rewind_vel = -room.active().v
 	rewind_peak_vel = rewind_vel
 	rewind_peak_age = 0
+	rewind_elapsed = 0.0
+	rewind_accum = 0.0
+	rewind_sweet_spot = false
+	rewound_chrono.clear()
+	for li in room.levers.size():
+		if room.levers[li].chrono and room.levers[li].on:
+			rewound_chrono[li] = true
 	anchor_prop_idx = room.stillstone_anchor_idx(room.people.size() - 1)
 	if anchor_prop_idx >= 0:
 		anchor_active = true
@@ -713,24 +779,38 @@ func _begin_rewind() -> void:
 		anchor_active = false
 
 func _finish_rewind() -> void:
+	var keep_chrono := rewound_chrono.keys()
 	if anchor_active and anchor_prop_idx >= 0:
-		cur_pins[room.tick] = {
+		var pd := {
 			"pi": room.people.size() - 1, "pp": anchor_player_p,
 			"pri": anchor_prop_idx, "prp": anchor_prop_p, "carrying": anchor_carrying,
 		}
+		if not keep_chrono.is_empty():
+			pd["chrono_levers"] = keep_chrono
+		cur_pins[room.tick] = pd
 		_apply_live_anchor_pin()
 	else:
+		if not keep_chrono.is_empty():
+			cur_pins[room.tick] = {"chrono_levers": keep_chrono}
 		var best_v := rewind_peak_vel if rewind_peak_vel.length() >= rewind_vel.length() else rewind_vel
 		if World.compute_snap_velocity(best_v, 0) != Vector2.ZERO and not room.active().dead:
 			snap_coyote = 0.38
 			snap_coyote_vel = best_v
 			snap_coyote_trail = rewind_trail.duplicate()
 			slowmo_accum = 0.0
+	for li in keep_chrono:
+		var idx: int = int(li)
+		if idx >= 0 and idx < room.levers.size():
+			room.levers[idx].on = true
 	rewinding = false
 	anchor_active = false
 	anchor_prop_idx = -1
 	rewound_backup = {}
 	rewind_trail.clear()
+	rewind_elapsed = 0.0
+	rewind_accum = 0.0
+	rewind_sweet_spot = false
+	rewound_chrono.clear()
 	sfx("rewind_end")
 
 func _apply_live_anchor_pin() -> void:
@@ -748,7 +828,15 @@ func _apply_live_anchor_pin() -> void:
 
 func _back() -> void:
 	var min_tick: int = cur_spec.get("tick", 0)
-	var end := maxi(min_tick, room.tick - 3)
+	# Surgical rewind ramp: 1.35x initially for exact Snap/Split timing -> 2.0x cruise (down from frantic 3.0x!)
+	rewind_elapsed += World.DT
+	var speed_mul: float = lerpf(1.35, 2.0, clampf(rewind_elapsed / 0.28, 0.0, 1.0))
+	rewind_accum += speed_mul
+	var steps: int = int(floorf(rewind_accum))
+	rewind_accum -= float(steps)
+	if steps <= 0:
+		return
+	var end := maxi(min_tick, room.tick - steps)
 	var start := end - end % 60
 	if not frames.has(start): return
 	var pre_v := room.active().v
@@ -759,24 +847,35 @@ func _back() -> void:
 	_prune_dict_after(cur_snaps, end)
 	_prune_dict_after(cur_pins, end)
 	cur_trace.resize(int(end / 4) + 1 if end > 0 else 0)
+	# Chrono-Levers are rewind-immune: keep them visibly ON & their gates OPEN while rewinding!
+	if not rewound_chrono.is_empty():
+		for li in rewound_chrono.keys():
+			var idx: int = int(li)
+			if idx >= 0 and idx < room.levers.size():
+				room.levers[idx].on = true
+		for gt in room.gates:
+			var want_o: bool = (room.channel_active(gt.ch) != gt.inverted)
+			gt.open_t = 1.0 if want_o else 0.0
 	if anchor_active:
 		_apply_live_anchor_pin()
+		rewind_sweet_spot = false
 	else:
 		var cand_v := -room.active().v
 		if pre_v.length() > room.active().v.length(): cand_v = -pre_v
 		rewind_vel = cand_v
-		if cand_v.length() >= rewind_peak_vel.length() or rewind_peak_age > 54:
+		if cand_v.length() >= rewind_peak_vel.length() or rewind_peak_age > 68:
 			rewind_peak_vel = cand_v; rewind_peak_age = 0
 		else:
 			rewind_peak_age += 1
+		rewind_sweet_spot = (rewind_peak_vel.length() >= 300.0) and (rewind_vel.length() >= rewind_peak_vel.length() * 0.88)
 		rewind_trail.append(room.active().p - Vector2(0, 32))
-		if rewind_trail.size() > 30: rewind_trail.pop_front()
+		if rewind_trail.size() > 36: rewind_trail.pop_front()
 	running = end > min_tick or anchor_active
 	splash.clear(); pulse = 0
-	if clock - rewind_sound_cd > 0.085:
+	if clock - rewind_sound_cd > 0.105:
 		rewind_sound_cd = clock
 		var spd = rewind_peak_vel.length() if not anchor_active else 220.0
-		sfx("rewind_tick", 0.72 + clampf(spd / 900.0, 0.0, 1.35), -6.0)
+		sfx("rewind_tick", 0.68 + clampf(spd / 950.0, 0.0, 1.25), -6.5)
 
 func _handle_events(target_world: World = null) -> void:
 	var w_src = target_world if target_world != null else room
@@ -791,7 +890,11 @@ func _handle_events(target_world: World = null) -> void:
 			"jump": mark_learned("jump")
 			"pick": mark_learned("grab")
 			"pick_self": mark_learned("grab_self")
-			"lever": mark_learned("lever")
+			"lever", "lever_off", "chrono_lever":
+				mark_learned("lever")
+				if kind == "chrono_lever":
+					_add_shake(0.22)
+					splash.append([clock, "chrono_lever", e[1], Vector2.ZERO])
 			"bell":
 				struck = clock
 				if target_world == null:
@@ -817,7 +920,7 @@ func _handle_events(target_world: World = null) -> void:
 			"hover_lock": _add_shake(0.18)
 			"crumble_break": _add_shake(0.28)
 			"spike_hit": hitstop = 3; _add_shake(0.45)
-			"throw_self": learned["hijack"] = true; _add_shake(0.30)
+			"throw_self": mark_learned("hijack"); _add_shake(0.30)
 			"stone": _add_shake(0.32)
 			"diverge": hitstop = 2; _add_shake(0.25)
 			"need_lantern":
@@ -897,10 +1000,12 @@ func _process(delta: float) -> void:
 	if not paused: clock += delta
 	var cur_w = replay_world if (replaying and replay_world != null) else room
 	if mode == "PLAY" and cur_w != null:
+		_update_camera_look(cur_w, delta)
 		var tz: float = _target_zoom_for(cur_w)
-		cam_zoom = lerpf(cam_zoom, tz, minf(1.0, delta * 6.0))
+		cam_zoom = lerpf(cam_zoom, tz, 1.0 - exp(-6.0 * delta))
 		var target_c := _target_camera_for(cur_w, cam_zoom)
-		cam_pos = cam_pos.lerp(target_c, minf(1.0, delta * 6.8))
+		cam_pos.x = lerpf(cam_pos.x, target_c.x, 1.0 - exp(-5.4 * delta))
+		cam_pos.y = lerpf(cam_pos.y, target_c.y, 1.0 - exp(-4.8 * delta))
 	var target_wy: float = cur_w.water_y
 	if mode == "EDITOR":
 		var ew_arr: Array = editor.cfg.get("water", [1000.0, 1000.0, 1000.0])

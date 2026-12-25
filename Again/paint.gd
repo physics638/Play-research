@@ -434,22 +434,27 @@ func _draw_decors(decors: Array) -> void:
 func _draw_circuit_wires() -> void:
 	var src_pts := []
 	if game.mode == "EDITOR":
-		for pl in game.editor.cfg.get("plates", []): src_pts.append([Vector2(pl["x"], pl["y"]), str(pl.get("ch", "A")), false])
-		for lv in game.editor.cfg.get("levers", []): src_pts.append([Vector2(lv["x"], lv["y"] - 24), str(lv.get("ch", "A")), false])
+		for pl in game.editor.cfg.get("plates", []): src_pts.append([Vector2(pl["x"], pl["y"]), str(pl.get("ch", "A")), false, false])
+		for lv in game.editor.cfg.get("levers", []): src_pts.append([Vector2(lv["x"], lv["y"] - 24), str(lv.get("ch", "A")), false, bool(lv.get("chrono", false))])
 		for gt in game.editor.cfg.get("gates", []):
-			var ch := str(gt.get("ch", "A"))
+			var chs: PackedStringArray = str(gt.get("ch", "A")).split("+")
 			var dst := Vector2(float(gt["x"]) + float(gt["w"]) * 0.5, float(gt["y"]) + float(gt["h"]) * 0.5)
 			for s in src_pts:
-				if s[1] == ch: draw_dashed_line(s[0], dst, Color(CH_COLS.get(ch, BRASS), 0.45), 2.0, 10.0)
+				if chs.has(str(s[1])):
+					var wc: Color = Color("d88cff") if bool(s[3]) else CH_COLS.get(s[1], BRASS)
+					draw_dashed_line(s[0], dst, Color(wc, 0.45), 2.0, 10.0)
 		return
-	for pl in w.plates: src_pts.append([Vector2(pl.x, pl.y), pl.ch, pl.pressed])
-	for lv in w.levers: src_pts.append([Vector2(lv.x, lv.y - 24), lv.ch, lv.on])
+	for pl in w.plates: src_pts.append([Vector2(pl.x, pl.y), pl.ch, pl.pressed, false])
+	for lv in w.levers: src_pts.append([Vector2(lv.x, lv.y - 24), lv.ch, lv.on, lv.chrono])
 	for gt in w.gates:
+		var chs: PackedStringArray = gt.ch.split("+")
 		var dst := Vector2(gt.x + gt.w * 0.5, gt.y + gt.h * 0.5)
 		for s in src_pts:
-			if s[1] == gt.ch:
-				var col: Color = CH_COLS.get(gt.ch, BRASS)
-				draw_dashed_line(s[0], dst, Color(col, 0.65 if s[2] else 0.18), 2.2 if s[2] else 1.2, 12.0)
+			if chs.has(str(s[1])):
+				var base_c: Color = Color("d88cff") if bool(s[3]) else CH_COLS.get(s[1], BRASS)
+				if gt.inverted and not bool(s[3]):
+					base_c = EMBER.lerp(base_c, 0.45)
+				draw_dashed_line(s[0], dst, Color(base_c, 0.72 if s[2] else 0.22), 2.4 if s[2] else 1.2, 12.0)
 
 func _draw_hazards() -> void:
 	for hz in w.hazards:
@@ -501,27 +506,54 @@ func _draw_plates() -> void:
 
 func _draw_levers() -> void:
 	for lv in w.levers:
-		var col: Color = CH_COLS.get(lv.ch, BRASS)
+		var col: Color = Color("d88cff") if lv.chrono else CH_COLS.get(lv.ch, BRASS)
 		var bxf := _world_xf(); var z: float = game.cam_zoom
 		var pivot := Vector2(lv.x, lv.y - 16.0)
 		var ang := 0.58 if lv.on else -0.58
+		if lv.chrono:
+			# Wordless temporal aura: gilded violet astrolabe ring (stays glowing across Shift rewind!)
+			_halo(pivot - Vector2(0, 26.0), 74.0 if lv.on else 54.0, Color("c87aff"), 0.52 if lv.on else 0.24)
+			draw_arc(pivot - Vector2(0, 26.0), 42.0, t * 0.9, t * 0.9 + PI * 1.45, 40, Color("d898ff", 0.72 if lv.on else 0.36), 1.6, true)
+			draw_arc(pivot - Vector2(0, 26.0), 34.0, -t * 1.2, -t * 1.2 + PI * 1.25, 36, Color(BRASS_BRIGHT, 0.62 if lv.on else 0.30), 1.2, true)
 		draw_set_transform(bxf + pivot * z, ang, Vector2(z, z))
-		_prop_v7_sub(Rect2(542, 840, 114, 286), Rect2(-16.0, -68.0, 32.0, 74.0), col.lerp(Color.WHITE, 0.42) if lv.on else Color(0.88, 0.90, 0.94))
+		_prop_v7_sub(Rect2(542, 840, 114, 286), Rect2(-16.0, -68.0, 32.0, 74.0), col.lerp(Color.WHITE, 0.38) if lv.on else (Color(0.92, 0.82, 1.0) if lv.chrono else Color(0.88, 0.90, 0.94)))
 		draw_set_transform(bxf, 0.0, Vector2(z, z))
-		_prop_v7_sub(Rect2(74, 952, 252, 174), Rect2(lv.x - 26.0, lv.y - 34.0, 52.0, 36.0))
+		_prop_v7_sub(Rect2(74, 952, 252, 174), Rect2(lv.x - 26.0, lv.y - 34.0, 52.0, 36.0), Color(0.96, 0.88, 1.0) if lv.chrono else Color.WHITE)
 		var tip := pivot + Vector2(sin(ang), -cos(ang)) * 50.0
-		_halo(tip, 48.0 if lv.on else 24.0, col, 0.65 if lv.on else 0.25)
+		_halo(tip, 54.0 if lv.on else 28.0, col, 0.72 if lv.on else 0.28)
 
 func _draw_gates() -> void:
 	for gt in w.gates:
-		var col: Color = CH_COLS.get(gt.ch, BRASS)
+		var chs: PackedStringArray = gt.ch.split("+")
+		var is_and := chs.size() >= 2
+		var col: Color = CH_COLS.get(chs[0], BRASS)
+		var frame_c: Color = EMBER if gt.inverted else col
 		var eff_h: float = gt.h * (1.0 - gt.open_t)
-		draw_rect(Rect2(gt.x - 3, gt.y - 3, gt.w + 6, gt.h + 3), Color(col, 0.20), false, 1.4)
+		# Doorway frame (crimson-amber markers on Inverted Airlock gates so players read "starts OPEN, slams SHUT!")
+		draw_rect(Rect2(gt.x - 3, gt.y - 3, gt.w + 6, gt.h + 3), Color(frame_c, 0.38 if gt.inverted else 0.20), false, 1.8 if gt.inverted else 1.4)
+		if gt.inverted:
+			draw_line(Vector2(gt.x - 6, gt.y + 4), Vector2(gt.x + gt.w + 6, gt.y + 4), Color(EMBER, 0.72), 2.4)
+			var mid_x: float = gt.x + gt.w * 0.5
+			var mid_y: float = gt.y + 22.0
+			draw_polyline(PackedVector2Array([Vector2(mid_x, mid_y - 7), Vector2(mid_x + 7, mid_y), Vector2(mid_x, mid_y + 7), Vector2(mid_x - 7, mid_y), Vector2(mid_x, mid_y - 7)]), Color(EMBER, 0.78), 1.6, true)
 		if eff_h > 6.0:
 			var frac: float = clampf(eff_h / maxf(1.0, gt.h), 0.02, 1.0)
-			_prop_v7_sub(Rect2(916, 828, 168, 344.0 * frac), Rect2(gt.x - 2.0, gt.y, gt.w + 4.0, eff_h), Color(0.96, 0.98, 1.0))
-			draw_line(Vector2(gt.x + gt.w * 0.5, gt.y + 10.0), Vector2(gt.x + gt.w * 0.5, gt.y + maxf(10.0, eff_h - 10.0)), Color(col, 0.72), 2.8)
-			draw_rect(Rect2(gt.x, gt.y, gt.w, eff_h), Color(col, 0.45), false, 1.4)
+			_prop_v7_sub(Rect2(916, 828, 168, 344.0 * frac), Rect2(gt.x - 2.0, gt.y, gt.w + 4.0, eff_h), Color(1.0, 0.86, 0.82) if gt.inverted else Color(0.96, 0.98, 1.0))
+			if is_and:
+				# Dual-channel AND locks: each channel's diamond glows as it activates!
+				var cx: float = gt.x + gt.w * 0.5
+				for ci in chs.size():
+					var sub_c: String = chs[ci]
+					var sc_col: Color = CH_COLS.get(sub_c, BRASS)
+					var on_sub: bool = w._single_ch_active(sub_c)
+					var dy_lock: float = gt.y + eff_h * (0.34 if ci == 0 else 0.66)
+					if on_sub: _halo(Vector2(cx, dy_lock), 38.0, sc_col, 0.65)
+					var pts := PackedVector2Array([Vector2(cx, dy_lock - 10), Vector2(cx + 10, dy_lock), Vector2(cx, dy_lock + 10), Vector2(cx - 10, dy_lock)])
+					if on_sub: draw_colored_polygon(pts, sc_col)
+					else: draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), Color(sc_col, 0.85), 2.0, true)
+			else:
+				draw_line(Vector2(gt.x + gt.w * 0.5, gt.y + 10.0), Vector2(gt.x + gt.w * 0.5, gt.y + maxf(10.0, eff_h - 10.0)), Color(frame_c, 0.72), 2.8)
+			draw_rect(Rect2(gt.x, gt.y, gt.w, eff_h), Color(frame_c, 0.52), false, 1.4)
 
 func _draw_relic_gates() -> void:
 	for rg in w.relic_gates:
@@ -634,6 +666,12 @@ func _draw_prop(p_idx: int) -> void:
 	var squ = Vector2(1.0 + 0.16 * pr.squash, 1.0 - 0.16 * pr.squash) * z
 	if w.is_phase_buoyant() and pr.mass < 0.50 and pr.kind != "hover":
 		_halo(base, 86.0, TEAL, 0.45 + 0.12 * sin(t * 7.0))
+		if pr.strained:
+			# Pinned under heavy weight while trying to rise -> subtle trembling upward teal chevrons!
+			base.x += sin(t * 52.0) * 1.8
+			for ri in 2:
+				var uy: float = base.y - 18.0 - fposmod(t * 48.0 + ri * 24.0, 44.0)
+				draw_polyline(PackedVector2Array([Vector2(base.x - 10, uy + 5), Vector2(base.x, uy), Vector2(base.x + 10, uy + 5)]), Color(TEAL, 0.65), 1.8, true)
 	if pr.kind == "stillstone":
 		_halo(base, 92.0, BRASS, 0.34 + 0.08 * sin(t * 2.5))
 		draw_set_transform(bxf + base * z, pr.angle, squ); _relic(0, Rect2(-55, -55, 110, 110))
@@ -761,11 +799,52 @@ func _draw_ambient_motes(env: String, accent: Color) -> void:
 		draw_circle(Vector2(mx, my), 1.3 + 0.7 * cos(t + i), Color(accent, 0.36))
 
 func _draw_rewind_tether() -> void:
+	# 1. Unwound Future Ribbon (visualizes the exact future timeline being peeled back -> reveals Shift+R Mid-Loop Split!)
+	if game.rewinding and not game.rewound_backup.is_empty():
+		var f_trace: Array = game.rewound_backup.get("trace", [])
+		var start_idx: int = maxi(0, int(w.tick / 4))
+		var future_pts: Array = []
+		var last_live := Vector2.ZERO
+		for ti in range(start_idx, f_trace.size()):
+			var fp: Vector2 = f_trace[ti]
+			if fp.y < 9000.0:
+				future_pts.append(fp - Vector2(0, 32))
+				last_live = fp
+		if future_pts.size() >= 2:
+			for fi in range(0, future_pts.size() - 1, 2):
+				var fa := clampf(1.0 - float(fi) / float(future_pts.size()), 0.14, 0.62)
+				draw_line(future_pts[fi], future_pts[fi + 1], Color(TEAL, fa), 2.2, true)
+			# Cross-Echo Resonance Markers: tiny gold diamonds where an active Echo intersects this path at the same tick!
+			for att in game.attempts:
+				var e_tr: Array = att.get("trace", [])
+				for ti in range(start_idx, mini(f_trace.size(), e_tr.size()), 3):
+					var fp2: Vector2 = f_trace[ti]
+					var ep2: Vector2 = e_tr[ti]
+					if fp2.y < 9000.0 and ep2.y < 9000.0 and fp2.distance_to(ep2) < 95.0:
+						var mp := (fp2 + ep2) * 0.5 - Vector2(0, 34)
+						draw_colored_polygon(PackedVector2Array([mp + Vector2(0, -6), mp + Vector2(6, 0), mp + Vector2(0, 6), mp + Vector2(-6, 0)]), Color(BRASS_BRIGHT, 0.85))
+						break
+			# Translucent future-self silhouette marker at the furthest unwound point
+			if last_live.y < 9000.0:
+				_halo(last_live - Vector2(0, 34), 68.0, TEAL, 0.28 + 0.08 * sin(t * 6.0))
+				draw_arc(last_live - Vector2(0, 34), 22.0, 0.0, TAU, 32, Color(TEAL, 0.42), 1.4, true)
+				draw_circle(last_live - Vector2(0, 52), 9.0, Color(TEAL, 0.34))
+
+	# 2. Live Elastic Rewind Trail + Charge Arc Ring around hero (pulses radiant gold inside Sweet Spot!)
 	var active_trail: Array = game.rewind_trail if (game.rewinding and not game.anchor_active) else (game.snap_coyote_trail if game.snap_coyote > 0.0 else [])
 	var snap_v: Vector2 = game.current_snap_candidate()
 	var charged := (snap_v != Vector2.ZERO)
 	if active_trail.size() >= 2:
-		draw_polyline(PackedVector2Array(active_trail), Color(BRASS_BRIGHT if charged else TEAL, 0.75 if charged else 0.42), 5.0 if charged else 2.8, true)
+		draw_polyline(PackedVector2Array(active_trail), Color(BRASS_BRIGHT if charged else TEAL, 0.78 if charged else 0.44), 5.0 if charged else 2.8, true)
+	if game.rewinding and not game.anchor_active:
+		var p_ring: Vector2 = w.active().p - Vector2(0, 36)
+		var charge_ratio := clampf(game.rewind_vel.length() / 780.0, 0.0, 1.0)
+		var sweet: bool = game.rewind_sweet_spot
+		draw_arc(p_ring, 48.0, 0.0, TAU, 48, Color(IVORY, 0.14), 1.2, true)
+		if charge_ratio > 0.04:
+			draw_arc(p_ring, 48.0, -PI * 0.5, -PI * 0.5 + TAU * charge_ratio, 48, BRASS_BRIGHT if sweet else TEAL, 3.2 if sweet else 2.2, true)
+		if sweet:
+			_halo(p_ring, 88.0, BRASS_BRIGHT, 0.42 + 0.14 * sin(t * 14.0))
 	if charged and (game.rewinding or game.snap_coyote > 0.0):
 		var p0: Vector2 = w.active().p - Vector2(0, 32)
 		_halo(p0, 96.0, BRASS, 0.50)
@@ -785,10 +864,10 @@ func _draw_stasis_dome() -> void:
 func _draw_splashes() -> void:
 	for s in game.splash:
 		var age = t - s[0]; var kind: String = s[1]; var pos: Vector2 = s[2]
-		if kind in ["snap", "split", "resonance", "diverge", "bounce", "bounce_pad", "hover_lock", "bump", "spike_hit", "anvil_drop"]:
-			var d = age / (0.65 if kind in ["snap", "split", "resonance", "diverge"] else 0.42)
+		if kind in ["snap", "split", "resonance", "diverge", "bounce", "bounce_pad", "hover_lock", "bump", "spike_hit", "anvil_drop", "chrono_lever"]:
+			var d = age / (0.65 if kind in ["snap", "split", "resonance", "diverge", "chrono_lever"] else 0.42)
 			if d >= 0.0 and d < 1.0:
-				var col = EMBER if kind == "spike_hit" else (TEAL if kind in ["hover_lock", "diverge", "split"] else BRASS_BRIGHT)
+				var col = Color("d88cff") if kind == "chrono_lever" else (EMBER if kind == "spike_hit" else (TEAL if kind in ["hover_lock", "diverge", "split"] else BRASS_BRIGHT))
 				draw_arc(pos, 16.0 + (165.0 if kind in ["snap", "resonance", "anvil_drop"] else 105.0) * d, 0.0, TAU, 48, Color(col, 0.88 * (1.0 - d)), 4.0 * (1.0 - d) + 1.0, true)
 			continue
 		var d = age / (1.6 if kind == "bell" else 0.45)
@@ -965,13 +1044,24 @@ func _draw_diegetic_key_hints() -> void:
 	var a = w.active()
 	var a_scr: Vector2 = (a.p - game.cam_pos) * game.cam_zoom
 
-	# 1. Rewind Snap key hint (faint & only until player executes Snap once!)
-	if game.current_snap_candidate() != Vector2.ZERO and (game.rewinding or game.snap_coyote > 0.0):
-		if not bool(game.learned.get("snap", false)):
-			_key_glyph(a_scr + Vector2(42, -78), "Space", 1.1)
+	# 1. Active Rewind affordances (anchored directly to kinetic arc & unwound future-self silhouette!)
+	if game.rewinding or game.snap_coyote > 0.0:
+		if game.current_snap_candidate() != Vector2.ZERO and not bool(game.learned.get("snap", false)):
+			_key_glyph(a_scr + Vector2(46, -82), "Space", 1.1)
+		if game.rewinding and not game.anchor_active and game.attempts.size() < 3 and not bool(game.learned.get("split", false)) and not game.rewound_backup.is_empty():
+			var f_trace: Array = game.rewound_backup.get("trace", [])
+			var s_idx: int = maxi(0, int(w.tick / 4))
+			var future_p := Vector2.ZERO
+			var has_f := false
+			for ti in range(s_idx, f_trace.size()):
+				var fp: Vector2 = f_trace[ti]
+				if fp.y < 9000.0:
+					future_p = fp; has_f = true
+			if has_f and future_p.distance_to(a.p) > 58.0:
+				_key_glyph((future_p - Vector2(0, 88) - game.cam_pos) * game.cam_zoom, "R", 1.05)
 		return
 
-	# 2. Direct object-anchored [E] glyphs (only ONCE per category!)
+	# 2. Direct object-anchored [E] glyphs (works on ALL stages, only ONCE per category!)
 	if game.running and not a.dead:
 		var gr = w.can_grab_hint(w.people.size() - 1)
 		if gr[0] == 2 and not bool(game.learned.get("lever", false)):
@@ -990,21 +1080,31 @@ func _draw_diegetic_key_hints() -> void:
 			_key_glyph(a_scr + Vector2(0, -88), "R", 1.1)
 		return
 
-	# 4. Quiet first-time movement/mechanic hints right beside hero (vanish permanently once done!)
+	# 4. Stillstone Anchor hint (ANY stage, once!)
+	if not bool(game.learned.get("anchor", false)) and a.carry_kind == 0 and w.props[a.carry_id].kind == "stillstone":
+		_key_glyph(a_scr + Vector2(0, -130), "Shift")
+		return
+
+	# 5. Core verb glyphs — track-agnostic so BOTH Main Campaign I and Tutorial I introduce them ONCE!
+	var on_plate := false
+	for pl in w.plates:
+		if pl.pressed and absf(a.p.x - pl.x) < pl.w * 0.65: on_plate = true
 	if not bool(game.learned.get("move", false)):
 		_key_glyph(a_scr + Vector2(-58, -46), "A")
 		_key_glyph(a_scr + Vector2(58, -46), "D")
-	elif w.track == "tutorial" and w.stage == 0:
-		if not bool(game.learned.get("jump", false)):
-			_key_glyph(a_scr + Vector2(0, -96), "Space")
-		elif not bool(game.learned.get("echo", false)) and a.p.x > 740.0:
+	elif on_plate and not bool(game.learned.get("echo", false)) and game.running and game.attempts.size() < 3:
+		_key_glyph(a_scr + Vector2(0, -96), "R")
+	elif not bool(game.learned.get("jump", false)):
+		_key_glyph(a_scr + Vector2(0, -96), "Space")
+	elif not bool(game.learned.get("echo", false)) and game.running and game.attempts.size() < 3:
+		var spawn_dx: float = absf(a.p.x - float(w.cfg["spawn"].x))
+		if spawn_dx > 240.0 or w.tick > 150:
 			_key_glyph(a_scr + Vector2(0, -96), "R")
-	elif w.track == "tutorial" and w.stage == 1:
-		if not bool(game.learned.get("rewind", false)) and a.p.x >= 545.0 and a.p.x <= 990.0 and a.p.y > 530.0:
+	elif not bool(game.learned.get("rewind", false)) and game.running:
+		# Show Shift right as the player has an echo, is falling fast, or stands in Tutorial II's pit
+		var in_pit: bool = (w.track == "tutorial" and w.stage == 1 and a.p.x >= 545.0 and a.p.x <= 990.0 and a.p.y > 530.0)
+		if in_pit or game.attempts.size() >= 1 or a.v.y > 420.0:
 			_key_glyph(a_scr + Vector2(0, -96), "Shift")
-	elif w.track == "tutorial" and w.stage == 3:
-		if not bool(game.learned.get("anchor", false)) and a.carry_kind == 0 and w.props[a.carry_id].kind == "stillstone":
-			_key_glyph(a_scr + Vector2(0, -130), "Shift")
 
 func _draw_home_ui() -> void:
 	_txt(148, 224, "A   G   A   I   N", 64, IVORY, HORIZONTAL_ALIGNMENT_LEFT, 720.0)

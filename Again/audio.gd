@@ -258,6 +258,7 @@ func _build_sfx() -> void:
 	sounds["split"] = _synth_reverb_chord([440.0, 659.25, 987.77], 0.66, 5.8)
 	sounds["hover_lock"] = _synth_reverb_chord([587.33, 880.0, 1318.5], 0.52, 6.8)
 	sounds["phase_float"] = _synth_reverb_chord([523.25, 659.25, 987.77, 1318.5], 0.78, 4.8)
+	sounds["chrono_lever"] = _synth_reverb_chord([329.63, 493.88, 739.99, 1108.73], 1.12, 4.0)
 	sounds["editor_play"] = _synth_reverb_chord([293.66, 440.0, 587.33], 0.72, 5.2)
 
 	# Atmospheric physical-law shift cues (played when entering Cycle II or III!)

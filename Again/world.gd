@@ -153,11 +153,13 @@ class Lever:
 	var y := 600.0
 	var ch := "A"
 	var on := false
+	var chrono := false # Rewind-immune temporal lever (stays ON when rewinding with Shift!)
 	func _init(d: Dictionary):
 		x = float(d.get("x", 0.0))
 		y = float(d.get("y", 600.0))
 		ch = str(d.get("ch", "A"))
 		on = bool(d.get("on", false))
+		chrono = bool(d.get("chrono", false))
 
 class Gate:
 	var x := 0.0
@@ -174,6 +176,7 @@ class Gate:
 		h = float(d.get("h", 220.0))
 		ch = str(d.get("ch", "A"))
 		inverted = bool(d.get("inverted", false))
+		open_t = 1.0 if inverted else 0.0
 
 class RelicGate:
 	var x := 0.0
@@ -371,16 +374,24 @@ func in_gale(p: Vector2) -> bool:
 		return false
 	return has_gale() and p.y < 355.0
 
+func _single_ch_active(c: String) -> bool:
+	for pl in plates:
+		if pl.ch == c and pl.pressed:
+			return true
+	for lv in levers:
+		if lv.ch == c and lv.on:
+			return true
+	return false
+
 func channel_active(ch: String) -> bool:
 	if ch.is_empty():
 		return false
-	for pl in plates:
-		if pl.ch == ch and pl.pressed:
-			return true
-	for lv in levers:
-		if lv.ch == ch and lv.on:
-			return true
-	return false
+	if ch.contains("+"):
+		for part in ch.split("+"):
+			if not _single_ch_active(part):
+				return false
+		return true
+	return _single_ch_active(ch)
 
 func active() -> Body:
 	return people.back()
@@ -679,7 +690,7 @@ func land_prop(idx: int) -> void:
 	else:
 		pr.foot = FREE
 
-	if pr.persistent and cfg.get("env", "CALM") != "TIDE" and pr.p.y >= minf(water_y + 24.0, world_h + 10.0):
+	if pr.persistent and not (str(cfg.get("env", "CALM")) in ["TIDE", "FROST"]) and pr.p.y >= minf(water_y + 24.0, world_h + 10.0):
 		pr.p = pr.home_p
 		pr.last = pr.home_p
 		pr.v = Vector2.ZERO
@@ -699,7 +710,8 @@ func land_prop(idx: int) -> void:
 				pr.angle = move_toward(pr.angle, 0.0, 0.15)
 				pr.spin = 0.0
 	else:
-		pr.strained = false
+		if not (is_phase_buoyant() and pr.mass < 0.50 and pr.kind != "hover"):
+			pr.strained = false
 		if not water_frozen() and pr.p.y >= water_y + 18.0 and cfg.get("env", "CALM") != "TIDE" and not pr.persistent:
 			pr.dead = true
 			pr.foot = FREE
@@ -748,8 +760,13 @@ func process_prop(idx: int) -> void:
 
 	var g_eff = gravity
 	if is_phase_buoyant() and pr.mass < 0.50 and pr.kind != "hover":
-		pr.v.y = move_toward(pr.v.y, -260.0, 1450.0 * DT)
-		pr.foot = FREE
+		var pinned_up := is_pinned_by_heavy(idx)
+		pr.strained = pinned_up
+		if not pinned_up:
+			pr.v.y = move_toward(pr.v.y, -260.0, 1450.0 * DT)
+			pr.foot = FREE
+		else:
+			pr.v.y += g_eff * DT
 	elif pr.kind == "drift" and not water_frozen() and pr.p.y > water_y + 4.0:
 		if not is_pinned_by_heavy(idx):
 			var target_y = water_y + 16.0
@@ -994,7 +1011,8 @@ func grip(i: int, k: int) -> void:
 		if target[0] == 2:
 			var lv: Lever = levers[target[1]]
 			lv.on = not lv.on
-			events.append(["lever" if lv.on else "lever_off", Vector2(lv.x, lv.y - 32.0)])
+			var lv_evt := "chrono_lever" if (lv.chrono and lv.on) else ("lever" if lv.on else "lever_off")
+			events.append([lv_evt, Vector2(lv.x, lv.y - 32.0)])
 		elif target[0] == 0:
 			var pr: Prop = props[target[1]]
 			pr.carrier = i
@@ -1153,6 +1171,10 @@ func move_body(i: int, k: int) -> void:
 	var raft_rel_scale := 1.0
 	if o.foot >= PROP_BASE and o.foot < PERSON_BASE:
 		var pr: Prop = props[o.foot - PROP_BASE]
+		if pr.v.y < -15.0:
+			# Smoothly ride a rising Buoyant Crate or Drift Raft like an anti-gravity elevator!
+			o.p.y = pr.p.y - pr.h
+			o.v.y = minf(o.v.y, pr.v.y)
 		if pr.foot == WATER_SURF:
 			if dir != 0:
 				pr.v.x = move_toward(pr.v.x, dir * 290.0, 980.0 * DT)
@@ -1307,8 +1329,13 @@ func step(inputs: Array, snaps := [], pins := []) -> void:
 			apply_snap(i, snaps[i])
 		move_body(i, inputs[i])
 	for pin in pins:
-		var pi: int = pin["pi"]
-		var pr_i: int = pin["pri"]
+		if pin.has("chrono_levers"):
+			for li in pin["chrono_levers"]:
+				var l_idx: int = int(li)
+				if l_idx >= 0 and l_idx < levers.size():
+					levers[l_idx].on = true
+		var pi: int = int(pin.get("pi", -1))
+		var pr_i: int = int(pin.get("pri", -1))
 		if pi >= 0 and pi < people.size():
 			var a: Body = people[pi]
 			a.p = pin["pp"]

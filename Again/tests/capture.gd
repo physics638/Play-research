@@ -30,54 +30,46 @@ func run_capture() -> void:
 	main.set_physics_process(false)
 	await process_frame
 
-	# 1. v7 Home (with woven Cycles crimson scarf!)
-	main.unlocked_main = 0; main.cleared_main.clear(); main.learned.clear()
-	main.go_home(); main.clock = 2.5
-	await snap("v7_home")
-
-	# 2. v7 Main I — Pillar, Banner, Pressure Plate, Gate Monolith, Crumble Bridge & Forged Spikes!
 	main.unlocked_main = 23
-	main.start_stage(0, "campaign")
-	main.stage_enter_time = main.clock - 3.5 # faded title so arena reads cleanly!
-	main.room.active().p = Vector2(960, 1060)
-	main.cam_zoom = main._target_zoom_for(main.room)
-	main.cam_pos = Vector2(460, 320)
-	main.clock = 5.0
-	await snap("v7_main1_props")
+	main.mark_learned("move"); main.mark_learned("jump"); main.mark_learned("echo"); main.mark_learned("rewind"); main.mark_learned("snap"); main.mark_learned("split"); main.mark_learned("lever"); main.mark_learned("grab")
 
-	# 3. v7 Main II — Lever, Bounce Pad & Floating Step!
+	# 1. Main II — Chrono-Lever (gilded violet orbiting temporal ring inside the deep one-way well!)
 	main.start_stage(1, "campaign")
 	main.stage_enter_time = main.clock - 3.5
-	main.room.active().p = Vector2(1800, 1060)
-	main.cam_zoom = main._target_zoom_for(main.room)
-	main.cam_pos = main._target_camera_for(main.room, main.cam_zoom)
-	main.clock = 5.5
-	await snap("v7_main2_lever_bounce")
+	main.room.active().p = Vector2(2020, 1320); main.room.active().last = Vector2(2020, 1320)
+	main.room.levers[0].on = true
+	main.cam_pos = Vector2(1380, 420)
+	main.clock = 4.0
+	await snap("v10_chrono_lever")
 
-	# 4. v7 PHASE Cycle II — Buoyant crate on inverted Cycles ceiling Plate + Echo Cyan Woven Scarf!
+	# 2. Main IX — PHASE Cycle II: Heavy Anvil pinning Buoyant Crate (upward straining teal chevrons!) + Elevator Crate rising!
 	main.start_stage(8, "campaign")
 	main.stage_enter_time = main.clock - 3.5
 	main.attempts.append({"inputs": PackedByteArray([0]), "snaps": {}, "pins": {}, "trace": [], "spec": main._default_spec()})
 	main._reset(false)
-	for _t in 240: main.room.step([0, 0])
-	main.room.active().p = Vector2(1020, 1140)
-	main.cam_pos = main._target_camera_for(main.room, main.cam_zoom)
-	main.clock = 6.0
-	await snap("v7_phase_buoyancy")
+	for _t in 140: main.room.step([0, 0])
+	main.room.active().p = Vector2(1140, 1140)
+	main.cam_pos = Vector2(680, 420)
+	main.clock = 4.5
+	await snap("v10_phase_pinned")
 
-	# 5. v7 FROST Cycle III — Solid Frozen Lake + Cycles Pillars!
-	main.start_stage(3, "campaign")
+	# 3. Main XIII — True Double Airlock (Closed Gate A1 + Open Inverted Gate A2 with crimson seal + Chrono-Lever B!)
+	main.start_stage(12, "campaign")
 	main.stage_enter_time = main.clock - 3.5
-	main.attempts.append({"inputs": PackedByteArray([0]), "snaps": {}, "pins": {}, "trace": [], "spec": main._default_spec()})
-	main.attempts.append({"inputs": PackedByteArray([0]), "snaps": {}, "pins": {}, "trace": [], "spec": main._default_spec()})
-	main._reset(false)
-	main.room.active().p = Vector2(1420, 1040)
-	main.cam_pos = main._target_camera_for(main.room, main.cam_zoom)
-	main.water_vis_y = 1040.0
-	main.clock = 6.5
-	await snap("v7_frost_frozen")
+	main.room.active().p = Vector2(1320, 1080)
+	main.cam_pos = Vector2(960, 360)
+	main.clock = 5.0
+	await snap("v10_airlock_paradox")
 
-	# Restore clean save state
+	# 4. Main X — Dual-AND Gate (`A+B` with one lit gold diamond + one unlit cyan diamond!)
+	main.start_stage(9, "campaign")
+	main.stage_enter_time = main.clock - 3.5
+	main.room.plates[0].pressed = true
+	main.room.active().p = Vector2(2760, 580)
+	main.cam_pos = Vector2(2020, 120)
+	main.clock = 5.5
+	await snap("v10_dual_and_gate")
+
 	if had_save:
 		var wf := FileAccess.open(SaveData.SAVE_PATH, FileAccess.WRITE)
 		if wf: wf.store_string(prev_save_txt); wf.close()
