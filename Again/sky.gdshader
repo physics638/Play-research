@@ -41,9 +41,10 @@ void fragment() {
 		float disc = 1.0 - smoothstep(0.063, 0.067, r);
 		c = mix(c, vec3(0.025, 0.018, 0.045), disc);
 	} else {
-		c = mix(c, sun_col, exp(-r * 4.2) * 0.62 * sun_strength);
-		c += sun_col * 0.22 * sun_strength * exp(-r * 8.5);
-		c = mix(c, mix(sun_col, vec3(1.0, 0.96, 0.84), 0.55), (1.0 - smoothstep(0.056, 0.060, r)) * sun_strength);
+		// Soft diffused volumetric atmospheric glow (zero hard-edged shader disc behind arches!)
+		c = mix(c, sun_col, exp(-r * 3.6) * 0.50 * sun_strength);
+		c += sun_col * 0.24 * sun_strength * exp(-r * 7.8);
+		c += mix(sun_col, vec3(1.0, 0.96, 0.86), 0.50) * (exp(-r * r * 145.0) * 0.42 * sun_strength);
 	}
 
 	// Rich cinema vignette around screen edges for moody indie depth

@@ -1,16 +1,21 @@
 extends RefCounted
-# AGAIN — 120Hz deterministic physics engine supporting the 1-6 ascending
-# campaign AND player-created Custom Stages, corner correction, forgiving
-# Rewind Snap, Mid-Loop Split, Stillstone Anchor Rewind, and soft-lock rescue.
+# AGAIN v5.0 — 120Hz deterministic physics engine supporting:
+# - Monumental wide+tall scrolling worlds (up to 4400x1800)
+# - 24 Main Campaign chapters (4 Wings) + 6 Tutorial lessons via campaigns.gd
+# - 7 loop-shifting physical environments: TIDE, WIND, GRAVITY, FROST, DILATE, MONSOON, PHASE
+# - Anti-cheese balanced Echo Vault (-935), sealed ceilings, & exact freeze()/restore() determinism.
+
+const Campaigns = preload("res://campaigns.gd")
 
 const DT = 1.0 / 120.0
 const FREE = -2
 const FLOOR_ID = -1
 const LIFT_L = 0
 const LIFT_R = 1
-const PROP_BASE = 10
-const PERSON_BASE = 100
-const WATER_SURF = 200
+const CRUMBLE_BASE = 50
+const PROP_BASE = 100
+const PERSON_BASE = 300
+const WATER_SURF = 500
 
 const G_BASE = 1700.0
 const LEFT = 1
@@ -20,139 +25,16 @@ const GRIP = 8
 const DOWN = 16
 const UP = 32
 
-const STAGES = [
-	{
-		"name": "침묵의 전당",
-		"chapter": "I",
-		"diff": 1,
-		"env": "CALM",
-		"theme": 0,
-		"backdrop": 0,
-		"bell_mode": "ANY",
-		"has_pulley": false,
-		"par": 1,
-		"water": [950.0, 950.0, 950.0],
-		"spawn": Vector2(200, 640),
-		"bell": Vector2(1300, 365),
-		"ledges": [
-			[-20.0, 420.0, 640.0, 960.0],
-			[420.0, 1060.0, 690.0, 960.0],
-			[1060.0, 1620.0, 445.0, 960.0],
-		],
-		"props": [],
-	},
-	{
-		"name": "탄성의 심연",
-		"chapter": "II",
-		"diff": 2,
-		"env": "CALM",
-		"theme": 1,
-		"backdrop": 1,
-		"bell_mode": "ANY",
-		"has_pulley": false,
-		"par": 0,
-		"water": [950.0, 950.0, 950.0],
-		"spawn": Vector2(290, 485),
-		"bell": Vector2(1260, 278),
-		"ledges": [
-			[-20.0, 550.0, 485.0, 960.0],
-			[550.0, 990.0, 770.0, 960.0],
-			[990.0, 1620.0, 355.0, 960.0],
-		],
-		"props": [],
-	},
-	{
-		"name": "부서진 다리",
-		"chapter": "III",
-		"diff": 3,
-		"env": "CALM",
-		"theme": 2,
-		"backdrop": 2,
-		"bell_mode": "PERSON",
-		"has_pulley": false,
-		"par": 1,
-		"water": [835.0, 835.0, 835.0],
-		"spawn": Vector2(200, 620),
-		"bell": Vector2(1310, 455),
-		"ledges": [
-			[-20.0, 480.0, 620.0, 960.0],
-			[1030.0, 1620.0, 535.0, 960.0],
-		],
-		"props": [
-			{"kind": "crate", "p": Vector2(315, 620)},
-		],
-	},
-	{
-		"name": "시간의 제단",
-		"chapter": "IV",
-		"diff": 3,
-		"env": "CALM",
-		"theme": 3,
-		"backdrop": 1,
-		"bell_mode": "ANY",
-		"has_pulley": true,
-		"par": 1,
-		"water": [825.0, 825.0, 825.0],
-		"spawn": Vector2(420, 700),
-		"bell": Vector2(1345, 235),
-		"ledges": [
-			[-20.0, 130.0, 560.0, 715.0],
-			[-20.0, 660.0, 700.0, 960.0],
-			[1085.0, 1620.0, 345.0, 960.0],
-		],
-		"props": [
-			{"kind": "stillstone", "p": Vector2(545, 700)},
-			{"kind": "crate", "p": Vector2(325, 700)},
-		],
-	},
-	{
-		"name": "잠긴 수문",
-		"chapter": "V",
-		"diff": 4,
-		"env": "TIDE",
-		"theme": 4,
-		"backdrop": 0,
-		"bell_mode": "ANY",
-		"has_pulley": false,
-		"par": 2,
-		"water": [795.0, 585.0, 465.0],
-		"spawn": Vector2(180, 420),
-		"bell": Vector2(1320, 265),
-		"ledges": [
-			[-20.0, 390.0, 420.0, 960.0],
-			[390.0, 1100.0, 720.0, 960.0],
-			[1100.0, 1620.0, 345.0, 960.0],
-		],
-		"props": [
-			{"kind": "drift", "p": Vector2(650, 720)},
-			{"kind": "stillstone", "p": Vector2(650, 662)},
-			{"kind": "orb", "p": Vector2(95, 420)},
-		],
-	},
-	{
-		"name": "월식의 성소",
-		"chapter": "VI",
-		"diff": 5,
-		"env": "GRAVITY",
-		"theme": 5,
-		"backdrop": 3,
-		"bell_mode": "RESCUE",
-		"has_pulley": false,
-		"par": 1,
-		"water": [835.0, 835.0, 835.0],
-		"spawn": Vector2(180, 620),
-		"bell": Vector2(1360, 265),
-		"ledges": [
-			[-20.0, 430.0, 620.0, 960.0],
-			[690.0, 895.0, 480.0, 960.0],
-			[1140.0, 1620.0, 340.0, 960.0],
-		],
-		"props": [
-			{"kind": "orb", "p": Vector2(305, 620)},
-			{"kind": "crate", "p": Vector2(792, 480)},
-		],
-	},
-]
+const TUTORIAL_STAGES = Campaigns.TUTORIAL_STAGES
+const CAMPAIGN_STAGES = Campaigns.CAMPAIGN_STAGES
+const STAGES = Campaigns.TUTORIAL_STAGES
+
+static func get_stages(track: String) -> Array:
+	return CAMPAIGN_STAGES if track == "campaign" else TUTORIAL_STAGES
+
+static func get_stage_cfg(track: String, idx: int) -> Dictionary:
+	var list := get_stages(track)
+	return list[clampi(idx, 0, list.size() - 1)]
 
 class Body:
 	var p: Vector2
@@ -170,6 +52,7 @@ class Body:
 	var grace := 0
 	var squash := 0.0
 	var walk := 0.0
+	var last_step_i := 0
 	var ignore := 0
 	var carry_kind := -1
 	var carry_id := -1
@@ -206,6 +89,8 @@ class Prop:
 	var angle := 0.0
 	var squash := 0.0
 	var strained := false
+	var hover_timer := 0
+	var hover_locked := false
 	var w := 32.0
 	var h := 64.0
 	var mass := 0.30
@@ -226,21 +111,130 @@ class Prop:
 				w = 30.0; h = 60.0; mass = 0.25; persistent = false; bounce = 0.80; wind_scale = 0.95; throw_scale = 1.12
 			"drift":
 				w = 36.0; h = 58.0; mass = 0.15; persistent = false; bounce = 0.28; wind_scale = 1.35; throw_scale = 1.22
+			"hover":
+				w = 34.0; h = 58.0; mass = 0.30; persistent = false; bounce = 0.15; wind_scale = 0.20; throw_scale = 1.05
+			"anvil":
+				w = 34.0; h = 62.0; mass = 2.20; persistent = false; bounce = 0.04; wind_scale = 0.02; throw_scale = 0.72
 			_:
 				w = 32.0; h = 64.0; mass = 0.30; persistent = false; bounce = 0.24; wind_scale = 0.65; throw_scale = 1.0
 
+class Crumble:
+	var x1 := 0.0
+	var x2 := 160.0
+	var y := 600.0
+	var h := 28.0
+	var state := 0 # 0 intact, 1 shaking, 2 broken
+	var timer := 0 # ticks
+	func _init(d: Dictionary):
+		x1 = float(d.get("x1", 0.0))
+		x2 = float(d.get("x2", x1 + 160.0))
+		y = float(d.get("y", 600.0))
+		h = float(d.get("h", 28.0))
+
+class Plate:
+	var x := 0.0
+	var y := 600.0
+	var w := 110.0
+	var ch := "A"
+	var min_mass := 0.25
+	var ceiling := false
+	var pressed := false
+	var load_mass := 0.0
+	func _init(d: Dictionary):
+		x = float(d.get("x", 0.0))
+		y = float(d.get("y", 600.0))
+		w = float(d.get("w", 110.0))
+		ch = str(d.get("ch", "A"))
+		min_mass = float(d.get("min_mass", 0.25))
+		ceiling = bool(d.get("ceiling", false))
+
+class Lever:
+	var x := 0.0
+	var y := 600.0
+	var ch := "A"
+	var on := false
+	func _init(d: Dictionary):
+		x = float(d.get("x", 0.0))
+		y = float(d.get("y", 600.0))
+		ch = str(d.get("ch", "A"))
+		on = bool(d.get("on", false))
+
+class Gate:
+	var x := 0.0
+	var y := 400.0
+	var w := 56.0
+	var h := 220.0
+	var ch := "A"
+	var inverted := false
+	var open_t := 0.0
+	func _init(d: Dictionary):
+		x = float(d.get("x", 0.0))
+		y = float(d.get("y", 400.0))
+		w = float(d.get("w", 56.0))
+		h = float(d.get("h", 220.0))
+		ch = str(d.get("ch", "A"))
+		inverted = bool(d.get("inverted", false))
+
+class RelicGate:
+	var x := 0.0
+	var y := 400.0
+	var w := 30.0
+	var h := 180.0
+	var ch := ""
+	func _init(d: Dictionary):
+		x = float(d.get("x", 0.0))
+		y = float(d.get("y", 400.0))
+		w = float(d.get("w", 30.0))
+		h = float(d.get("h", 180.0))
+		ch = str(d.get("ch", ""))
+
+class BouncePad:
+	var x := 0.0
+	var y := 600.0
+	var vx := 0.0
+	var vy := -950.0
+	var cd := 0
+	var anim := 0.0
+	func _init(d: Dictionary):
+		x = float(d.get("x", 0.0))
+		y = float(d.get("y", 600.0))
+		vx = float(d.get("vx", 0.0))
+		vy = float(d.get("vy", -950.0))
+
+class Hazard:
+	var x := 0.0
+	var y := 700.0
+	var w := 120.0
+	var h := 30.0
+	func _init(d: Dictionary):
+		x = float(d.get("x", 0.0))
+		y = float(d.get("y", 700.0))
+		w = float(d.get("w", 120.0))
+		h = float(d.get("h", 30.0))
+
+var track := "campaign"
 var stage := 0
 var is_custom := false
 var cfg: Dictionary
+var world_w := 1600.0
+var world_h := 900.0
 var cycle := 0
 var people := []
 var props := []
+var crumbles := []
+var plates := []
+var levers := []
+var gates := []
+var relic_gates := []
+var bounce_pads := []
+var hazards := []
 var orig_traces := []
 var travel := 0.0
 var last_travel := 0.0
 var speed := 0.0
 var left_load := 0.0
 var right_load := 0.0
+var pulley_cfg := {"lx": 230.0, "ly": 445.0, "rx": 870.0, "ry": 700.0, "travel": 260.0, "w": 216.0}
 var tick := 0
 var win := false
 var striker := -1
@@ -250,18 +244,37 @@ var bell_hit := -90
 var water_y := 850.0
 var gravity := G_BASE
 
-func _init(n := 1, stg := 0, persisted := {}, traces := [], specs := [], custom_cfg := {}):
+func _init(n := 1, stg := 0, persisted := {}, traces := [], specs := [], custom_cfg := {}, trk := "tutorial"):
+	track = trk
 	if not custom_cfg.is_empty():
 		is_custom = true
 		stage = -1
 		cfg = custom_cfg
 	else:
 		is_custom = false
-		stage = clampi(stg, 0, STAGES.size() - 1)
-		cfg = STAGES[stage]
+		var list := get_stages(track)
+		stage = clampi(stg, 0, list.size() - 1)
+		cfg = list[stage]
+	var sz_raw = cfg.get("size", Vector2(1600, 900))
+	if sz_raw is Vector2:
+		world_w = maxf(1600.0, sz_raw.x)
+		world_h = maxf(900.0, sz_raw.y)
+	elif sz_raw is Array and sz_raw.size() >= 2:
+		world_w = maxf(1600.0, float(sz_raw[0]))
+		world_h = maxf(900.0, float(sz_raw[1]))
+	if cfg.has("pulley") and cfg["pulley"] is Dictionary:
+		var pc: Dictionary = cfg["pulley"]
+		pulley_cfg = {
+			"lx": float(pc.get("lx", 230.0)),
+			"ly": float(pc.get("ly", 445.0)),
+			"rx": float(pc.get("rx", 870.0)),
+			"ry": float(pc.get("ry", 700.0)),
+			"travel": float(pc.get("travel", 260.0)),
+			"w": float(pc.get("w", 216.0)),
+		}
 	cycle = mini(2, maxi(0, n - 1))
-	var w_arr: Array = cfg.get("water", [840.0, 840.0, 840.0])
-	water_y = w_arr[mini(cycle, w_arr.size() - 1)]
+	var w_arr: Array = cfg.get("water", [world_h + 60.0, world_h + 60.0, world_h + 60.0])
+	water_y = float(w_arr[mini(cycle, w_arr.size() - 1)])
 	gravity = current_gravity()
 	bell = cfg["bell"]
 	orig_traces = traces
@@ -275,10 +288,10 @@ func _init(n := 1, stg := 0, persisted := {}, traces := [], specs := [], custom_
 			spos = specs[i].get("pos", sp)
 			svel = specs[i].get("vel", Vector2.ZERO)
 		var b = Body.new(spos, st, svel)
-		if cfg["bell_mode"] == "RESCUE" and i == 0:
+		if cfg.get("bell_mode", "ANY") == "RESCUE" and i == 0:
 			b.has_lantern = true
 		people.append(b)
-	for idx in cfg["props"].size():
+	for idx in cfg.get("props", []).size():
 		var pd = cfg["props"][idx]
 		var pos: Vector2 = pd["p"]
 		if pd["kind"] == "stillstone" and persisted.has(idx):
@@ -286,17 +299,88 @@ func _init(n := 1, stg := 0, persisted := {}, traces := [], specs := [], custom_
 		var pr_obj := Prop.new(pd["kind"], pos)
 		pr_obj.home_p = pd["p"]
 		props.append(pr_obj)
+	for d in cfg.get("crumbles", []):
+		crumbles.append(Crumble.new(d))
+	for d in cfg.get("plates", []):
+		plates.append(Plate.new(d))
+	for d in cfg.get("levers", []):
+		levers.append(Lever.new(d))
+	for d in cfg.get("gates", []):
+		gates.append(Gate.new(d))
+	for d in cfg.get("relic_gates", []):
+		relic_gates.append(RelicGate.new(d))
+	for d in cfg.get("bounce_pads", []):
+		bounce_pads.append(BouncePad.new(d))
+	for d in cfg.get("hazards", []):
+		hazards.append(Hazard.new(d))
 
 func current_gravity() -> float:
-	if cfg["env"] == "GRAVITY" and cycle >= 1:
-		return G_BASE * 0.56
+	var e := str(cfg.get("env", "CALM"))
+	if e == "GRAVITY" and cycle >= 1:
+		return G_BASE * (0.48 if cycle >= 2 else 0.56)
+	if e == "DILATE" and cycle == 1:
+		return G_BASE * 0.68 # Heavy amber viscosity hangtime!
 	return G_BASE
 
+func water_frozen() -> bool:
+	return str(cfg.get("env", "CALM")) == "FROST" and cycle >= 2
+
+func is_icy() -> bool:
+	return str(cfg.get("env", "CALM")) == "FROST" and cycle >= 1
+
+func is_dilate_surge() -> bool:
+	return str(cfg.get("env", "CALM")) == "DILATE" and cycle >= 2
+
+func is_phase_buoyant() -> bool:
+	return str(cfg.get("env", "CALM")) == "PHASE" and cycle == 1
+
+func monsoon_wind_accel() -> float:
+	if str(cfg.get("env", "CALM")) != "MONSOON":
+		return 0.0
+	if cycle == 1:
+		return -260.0 # Westward headwind!
+	if cycle >= 2:
+		return 340.0  # Eastward tailwind!
+	return 0.0
+
 func has_updraft() -> bool:
-	return cfg["env"] == "WIND" and cycle >= 1
+	return str(cfg.get("env", "CALM")) in ["WIND", "MONSOON"] and cycle >= 1
 
 func has_gale() -> bool:
-	return cfg["env"] == "WIND" and cycle >= 2
+	return str(cfg.get("env", "CALM")) in ["WIND", "MONSOON"] and cycle >= 2
+
+func in_updraft(p: Vector2) -> bool:
+	var zones: Array = cfg.get("zones", [])
+	if zones.size() > 0:
+		for z in zones:
+			if z.get("kind", "") == "updraft" and cycle >= int(z.get("min_cycle", 0)):
+				var rc: Rect2 = z["rect"] if z["rect"] is Rect2 else Rect2(float(z["rect"][0]), float(z["rect"][1]), float(z["rect"][2]), float(z["rect"][3]))
+				if rc.has_point(p):
+					return true
+		return false
+	return has_updraft() and p.x >= 500.0 and p.x <= 1000.0 and p.y > 235.0
+
+func in_gale(p: Vector2) -> bool:
+	var zones: Array = cfg.get("zones", [])
+	if zones.size() > 0:
+		for z in zones:
+			if z.get("kind", "") == "gale" and cycle >= int(z.get("min_cycle", 0)):
+				var rc: Rect2 = z["rect"] if z["rect"] is Rect2 else Rect2(float(z["rect"][0]), float(z["rect"][1]), float(z["rect"][2]), float(z["rect"][3]))
+				if rc.has_point(p):
+					return true
+		return false
+	return has_gale() and p.y < 355.0
+
+func channel_active(ch: String) -> bool:
+	if ch.is_empty():
+		return false
+	for pl in plates:
+		if pl.ch == ch and pl.pressed:
+			return true
+	for lv in levers:
+		if lv.ch == ch and lv.on:
+			return true
+	return false
 
 func active() -> Body:
 	return people.back()
@@ -334,45 +418,75 @@ static func compute_snap_velocity(rewind_vel: Vector2, steer_dir := 0) -> Vector
 	return Vector2(vx, vy)
 
 func surface(i: int, d: float) -> float:
-	return 445.0 + d if i == 0 else 700.0 - d
+	return float(pulley_cfg["ly"]) + d if i == 0 else float(pulley_cfg["ry"]) - d
 
 func centre(i: int) -> float:
-	return 230.0 if i == 0 else 870.0
+	return float(pulley_cfg["lx"]) if i == 0 else float(pulley_cfg["rx"])
 
 func floor_at(x: float, w: float, prev_y: float) -> float:
-	var best := 999.0
-	for l in cfg["ledges"]:
+	var best := world_h + 260.0
+	for l in cfg.get("ledges", []):
 		if x + w > l[0] and x - w < l[1]:
-			# +22px generous ledge corner forgiveness!
 			if prev_y <= l[2] + 22.0 and l[2] < best:
 				best = l[2]
+	# FROST Cycle III: water freezes into a solid walkable ice sheet!
+	if water_frozen() and prev_y <= water_y + 22.0 and water_y < best:
+		best = water_y
 	return best
 
-func clamp_wall(p: Vector2, w: float, h: float, prev_y: float, vy := 0.0) -> Vector2:
-	p.x = clampf(p.x, 18.0 + w, 1582.0 - w)
-	for l in cfg["ledges"]:
+func clamp_wall(p: Vector2, w: float, h: float, prev_y: float, vy := 0.0, is_prop := false) -> Vector2:
+	p.x = clampf(p.x, 18.0 + w, world_w - 18.0 - w)
+	for l in cfg.get("ledges", []):
 		if p.y <= l[2] + 0.5 or p.y - h >= l[3] - 0.5:
 			continue
 		if p.x + w <= l[0] or p.x - w >= l[1]:
 			continue
-		# Celeste-style ledge lip corner-up nudge (within 13px of top lip while rising/apex!)
 		if prev_y <= l[2] + 13.0 and vy <= 140.0:
 			p.y = l[2]
 			continue
 		var mid = (l[0] + l[1]) * 0.5
 		if l[0] <= 0.0:
 			p.x = l[1] + w
-		elif l[1] >= 1600.0:
+		elif l[1] >= world_w:
 			p.x = l[0] - w
 		elif p.x < mid:
 			p.x = l[0] - w
 		else:
 			p.x = l[1] + w
+	# Solid closed Stone Gates block BOTH people AND props
+	for gt in gates:
+		if gt.open_t >= 0.72:
+			continue
+		var eff_h: float = gt.h * (1.0 - gt.open_t)
+		var g_bot: float = gt.y + eff_h
+		if p.y <= gt.y + 0.5 or p.y - h >= g_bot - 0.5:
+			continue
+		if p.x + w <= gt.x or p.x - w >= gt.x + gt.w:
+			continue
+		var gmid: float = gt.x + gt.w * 0.5
+		if p.x < gmid:
+			p.x = gt.x - w
+		else:
+			p.x = gt.x + gt.w + w
+	# Relic Gates block ONLY people (props pass right through!)
+	if not is_prop:
+		for rg in relic_gates:
+			if not rg.ch.is_empty() and channel_active(rg.ch):
+				continue
+			if p.y <= rg.y + 0.5 or p.y - h >= rg.y + rg.h - 0.5:
+				continue
+			if p.x + w <= rg.x or p.x - w >= rg.x + rg.w:
+				continue
+			var rmid: float = rg.x + rg.w * 0.5
+			if p.x < rmid:
+				p.x = rg.x - w
+			else:
+				p.x = rg.x + rg.w + w
 	return p
 
 func ceiling_check(o, w: float, h: float) -> void:
-	for l in cfg["ledges"]:
-		if l[3] >= 890.0:
+	for l in cfg.get("ledges", []):
+		if l[3] >= world_h - 10.0:
 			continue
 		if o.p.x + w > l[0] + 2.0 and o.p.x - w < l[1] - 2.0:
 			if o.last.y - h >= l[3] - 2.0 and o.p.y - h < l[3]:
@@ -399,7 +513,7 @@ func load_on(id: int) -> int:
 	return FREE
 
 func weight() -> void:
-	if not cfg["has_pulley"]:
+	if not cfg.get("has_pulley", false):
 		return
 	left_load = 0.0
 	right_load = 0.0
@@ -420,14 +534,78 @@ func weight() -> void:
 		elif n == LIFT_R:
 			right_load += pr.mass
 	last_travel = travel
+	var max_tr: float = float(pulley_cfg["travel"])
 	var force = left_load - right_load - 0.45
-	speed = clampf((speed + DT * force * 2480.0) / (1.0 + DT * 5.4), -300.0, 300.0)
+	speed = clampf((speed + DT * force * 2480.0) / (1.0 + DT * 5.4), -310.0, 310.0)
 	travel += speed * DT
-	if travel <= 0.0 or travel >= 260.0:
-		travel = clampf(travel, 0.0, 260.0)
+	if travel <= 0.0 or travel >= max_tr:
+		travel = clampf(travel, 0.0, max_tr)
 		if absf(speed) > 110.0:
 			events.append(["lock", Vector2(centre(1), surface(1, travel))])
 		speed = 0.0
+
+func update_mechanisms() -> void:
+	# 1. Crumbling Bridges
+	for ci in crumbles.size():
+		var cr: Crumble = crumbles[ci]
+		if cr.state == 0:
+			for a in people:
+				if not a.dead and a.spawned and a.foot == CRUMBLE_BASE + ci:
+					cr.state = 1
+					cr.timer = 74 # ~0.62s before shattering!
+					events.append(["crumble_crack", Vector2((cr.x1 + cr.x2) * 0.5, cr.y)])
+					break
+		elif cr.state == 1:
+			cr.timer -= 1
+			if cr.timer <= 0:
+				cr.state = 2
+				cr.timer = 360 # 3.0s until reforms
+				events.append(["crumble_break", Vector2((cr.x1 + cr.x2) * 0.5, cr.y)])
+				for a in people:
+					if a.foot == CRUMBLE_BASE + ci:
+						a.foot = FREE
+		elif cr.state == 2:
+			cr.timer -= 1
+			if cr.timer <= 0:
+				cr.state = 0
+				cr.timer = 0
+
+	# 2. Pressure Plates (floor AND inverted ceiling plates for PHASE buoyancy!)
+	for pl in plates:
+		var m := 0.0
+		for a in people:
+			if a.dead or not a.spawned or a.carried_by >= 0:
+				continue
+			var ay: float = (a.p.y - 64.0) if pl.ceiling else a.p.y
+			if absf(a.p.x - pl.x) < pl.w * 0.5 + 14.0 and absf(ay - pl.y) < 18.0:
+				m += 1.0
+		for pr in props:
+			if pr.dead or pr.carrier >= 0:
+				continue
+			var py: float = (pr.p.y - pr.h) if pl.ceiling else pr.p.y
+			if absf(pr.p.x - pl.x) < pl.w * 0.5 + pr.w * 0.7 and absf(py - pl.y) < 18.0:
+				m += pr.mass
+		pl.load_mass = m
+		var now_on: bool = (m >= pl.min_mass)
+		if now_on != pl.pressed:
+			pl.pressed = now_on
+			events.append([("phase_float" if (now_on and pl.ceiling) else ("plate_on" if now_on else "plate_off")), Vector2(pl.x, pl.y)])
+
+	# 3. Stone Gates
+	for gt in gates:
+		var want_open: bool = (channel_active(gt.ch) != gt.inverted)
+		var prev_o: float = gt.open_t
+		gt.open_t = move_toward(gt.open_t, 1.0 if want_open else 0.0, DT * 2.8)
+		if prev_o < 0.05 and gt.open_t >= 0.05:
+			events.append(["gate_open", Vector2(gt.x + gt.w * 0.5, gt.y + gt.h * 0.5)])
+		elif prev_o > 0.95 and gt.open_t <= 0.95:
+			events.append(["gate_close", Vector2(gt.x + gt.w * 0.5, gt.y + gt.h * 0.5)])
+
+	# 4. Bounce Pads cooldown & animation
+	for bp in bounce_pads:
+		if bp.cd > 0:
+			bp.cd -= 1
+		bp.anim = move_toward(bp.anim, 0.0, DT * 5.0)
 
 func is_pinned_by_heavy(prop_idx: int) -> bool:
 	var target = props[prop_idx]
@@ -445,13 +623,26 @@ func is_pinned_by_heavy(prop_idx: int) -> bool:
 
 func land_prop(idx: int) -> void:
 	var pr: Prop = props[idx]
+	if pr.hover_locked:
+		pr.foot = FREE
+		pr.v = Vector2.ZERO
+		return
 	var ground = floor_at(pr.p.x, pr.w, pr.last.y)
 	var foot = FLOOR_ID
 	var takeoff = pr.foot
-	if cfg["has_pulley"]:
+	for ci in crumbles.size():
+		var cr: Crumble = crumbles[ci]
+		if cr.state == 2:
+			continue
+		if pr.p.x + pr.w > cr.x1 and pr.p.x - pr.w < cr.x2:
+			if (pr.last.y <= cr.y + 18.0 or takeoff == CRUMBLE_BASE + ci) and cr.y < ground:
+				ground = cr.y
+				foot = CRUMBLE_BASE + ci
+	if cfg.get("has_pulley", false):
+		var half_pw: float = float(pulley_cfg["w"]) * 0.5 - 3.0
 		for i in 2:
 			var h_surf = surface(i, travel)
-			if absf(pr.p.x - centre(i)) < 105.0 + pr.w * 0.75:
+			if absf(pr.p.x - centre(i)) < half_pw + pr.w * 0.75:
 				if (pr.last.y <= surface(i, last_travel) + 1.5 or takeoff == i) and h_surf <= ground:
 					ground = h_surf
 					foot = i
@@ -476,18 +667,19 @@ func land_prop(idx: int) -> void:
 			events.append(["bounce_soft", pr.p])
 			return
 		if takeoff == FREE and pr.v.y > 120.0:
-			events.append(["stone" if pr.kind == "stillstone" else "thud", Vector2(pr.p.x, ground)])
+			var snd := "anvil_drop" if pr.kind == "anvil" else ("stone" if pr.kind == "stillstone" else "thud")
+			events.append([snd, Vector2(pr.p.x, ground)])
 			pr.squash = 1.0
 		pr.foot = foot
 		pr.p.y = ground
 		pr.v.y = 0.0
 		pr.spin = 0.0
+		pr.hover_timer = 0
 		pr.angle = move_toward(wrapf(pr.angle, -PI / 4.0, PI / 4.0), 0.0, 0.12)
 	else:
 		pr.foot = FREE
 
-	# Soft-lock protection for Stillstone: if dropped into unreachable abyss, return to home pedestal!
-	if pr.persistent and cfg["env"] != "TIDE" and pr.p.y >= minf(water_y + 24.0, 910.0):
+	if pr.persistent and cfg.get("env", "CALM") != "TIDE" and pr.p.y >= minf(water_y + 24.0, world_h + 10.0):
 		pr.p = pr.home_p
 		pr.last = pr.home_p
 		pr.v = Vector2.ZERO
@@ -495,7 +687,7 @@ func land_prop(idx: int) -> void:
 		events.append(["diverge", pr.p, pr.p])
 		return
 
-	if pr.kind == "drift" and pr.p.y > water_y + 6.0:
+	if pr.kind == "drift" and not water_frozen() and pr.p.y > water_y + 6.0:
 		var pinned = is_pinned_by_heavy(idx)
 		pr.strained = pinned
 		if not pinned:
@@ -508,7 +700,7 @@ func land_prop(idx: int) -> void:
 				pr.spin = 0.0
 	else:
 		pr.strained = false
-		if pr.p.y >= water_y + 18.0 and cfg["env"] != "TIDE" and not pr.persistent:
+		if not water_frozen() and pr.p.y >= water_y + 18.0 and cfg.get("env", "CALM") != "TIDE" and not pr.persistent:
 			pr.dead = true
 			pr.foot = FREE
 			events.append(["water", Vector2(pr.p.x, water_y)])
@@ -518,13 +710,47 @@ func process_prop(idx: int) -> void:
 	if pr.carrier >= 0 or pr.dead:
 		return
 	pr.squash = move_toward(pr.squash, 0.0, DT * 5.5)
+
+	# Hover Core anti-gravity mid-air lock!
+	if pr.kind == "hover":
+		if pr.hover_locked:
+			pr.v = Vector2.ZERO
+			pr.spin = 0.0
+			pr.angle = move_toward(pr.angle, 0.0, 0.25)
+			return
+		elif pr.hover_timer > 0:
+			pr.hover_timer -= 1
+			if pr.hover_timer <= 0:
+				pr.hover_locked = true
+				pr.v = Vector2.ZERO
+				pr.spin = 0.0
+				pr.squash = 0.75
+				events.append(["hover_lock", pr.p - Vector2(0, pr.h * 0.5)])
+				return
+
+	# Fixed Bounce Pads affect props too!
+	var surge_mult: float = 1.18 if is_dilate_surge() else 1.0
+	for bp in bounce_pads:
+		if bp.cd == 0 and absf(pr.p.x - bp.x) < 48.0 and absf(pr.p.y - bp.y) < 28.0:
+			pr.v = Vector2(bp.vx * surge_mult, bp.vy * surge_mult)
+			pr.foot = FREE
+			pr.squash = 0.9
+			bp.cd = 16
+			bp.anim = 1.0
+			events.append(["bounce_pad", Vector2(bp.x, bp.y)])
+
 	var friction = 1520.0 if (pr.foot != FREE and pr.foot != WATER_SURF) else (260.0 if pr.foot == WATER_SURF else 28.0)
-	if pr.kind == "orb" and pr.foot != FREE:
+	if is_icy() and pr.foot != FREE:
+		friction = 140.0 # Ice slide physics!
+	elif pr.kind == "orb" and pr.foot != FREE:
 		friction = 420.0
 	pr.v.x = move_toward(pr.v.x, 0.0, friction * DT)
 
 	var g_eff = gravity
-	if pr.kind == "drift" and pr.p.y > water_y + 4.0:
+	if is_phase_buoyant() and pr.mass < 0.50 and pr.kind != "hover":
+		pr.v.y = move_toward(pr.v.y, -260.0, 1450.0 * DT)
+		pr.foot = FREE
+	elif pr.kind == "drift" and not water_frozen() and pr.p.y > water_y + 4.0:
 		if not is_pinned_by_heavy(idx):
 			var target_y = water_y + 16.0
 			var err = pr.p.y - target_y
@@ -533,27 +759,39 @@ func process_prop(idx: int) -> void:
 			pr.foot = FREE
 		else:
 			pr.v.y += g_eff * DT
-	elif pr.kind == "stillstone" and pr.p.y > water_y:
-		pr.v.y += g_eff * 0.65 * DT
-		pr.v.y = minf(pr.v.y, 380.0)
+	elif pr.kind in ["stillstone", "anvil"] and not water_frozen() and pr.p.y > water_y:
+		var sink_mult := 1.25 if pr.kind == "anvil" else 0.65
+		pr.v.y += g_eff * sink_mult * DT
+		pr.v.y = minf(pr.v.y, 620.0 if pr.kind == "anvil" else 380.0)
 	else:
 		pr.v.y += g_eff * DT
 
-	if has_updraft() and pr.p.x >= 500.0 and pr.p.x <= 1000.0 and pr.p.y > 235.0:
+	var m_wind := monsoon_wind_accel()
+	if absf(m_wind) > 1.0:
+		pr.v.x += m_wind * pr.wind_scale * 1.45 * DT
+
+	if in_updraft(pr.p):
 		pr.v.y -= 2300.0 * pr.wind_scale * DT
 		pr.v.y = maxf(pr.v.y, -440.0)
 		pr.foot = FREE
-	if has_gale() and pr.p.y < 355.0:
+	if in_gale(pr.p):
 		pr.v.x += 1200.0 * pr.wind_scale * DT
 		pr.v.x = minf(pr.v.x, 680.0)
 
 	pr.p.x += pr.v.x * DT
-	var clamped = clamp_wall(pr.p, pr.w, pr.h, pr.last.y, pr.v.y)
+	var clamped = clamp_wall(pr.p, pr.w, pr.h, pr.last.y, pr.v.y, true)
 	if absf(clamped.x - pr.p.x) > 0.01:
 		pr.v.x *= -pr.bounce
 		pr.spin *= -0.45
 		if pr.kind == "orb" and absf(pr.v.x) > 120.0:
 			events.append(["bounce_soft", clamped])
+		elif pr.kind == "hover" and pr.hover_timer > 0:
+			pr.hover_locked = true
+			pr.hover_timer = 0
+			pr.v = Vector2.ZERO
+			events.append(["hover_lock", clamped - Vector2(0, pr.h * 0.5)])
+			pr.p = clamped
+			return
 	pr.p = clamped
 	pr.p.y += pr.v.y * DT
 	ceiling_check(pr, pr.w, pr.h)
@@ -566,10 +804,19 @@ func land_person(i: int) -> void:
 	var ground = floor_at(o.p.x, w, o.last.y)
 	var foot = FLOOR_ID
 	var takeoff = o.foot
-	if cfg["has_pulley"] and not o.ignore:
+	for ci in crumbles.size():
+		var cr: Crumble = crumbles[ci]
+		if cr.state == 2:
+			continue
+		if o.p.x + w > cr.x1 and o.p.x - w < cr.x2:
+			if (o.last.y <= cr.y + 18.0 or takeoff == CRUMBLE_BASE + ci) and cr.y < ground:
+				ground = cr.y
+				foot = CRUMBLE_BASE + ci
+	if cfg.get("has_pulley", false) and not o.ignore:
+		var half_pw: float = float(pulley_cfg["w"]) * 0.5 - 3.0
 		for l_idx in 2:
 			var h_surf = surface(l_idx, travel)
-			if absf(o.p.x - centre(l_idx)) < 105.0 + w * 0.75:
+			if absf(o.p.x - centre(l_idx)) < half_pw + w * 0.75:
 				if (o.last.y <= surface(l_idx, last_travel) + 1.5 or takeoff == l_idx) and h_surf <= ground:
 					ground = h_surf
 					foot = l_idx
@@ -579,7 +826,7 @@ func land_person(i: int) -> void:
 			continue
 		if absf(o.p.x - pr.p.x) < pr.w + w - 2.0:
 			var top_y = pr.p.y - pr.h
-			if (o.last.y <= pr.last.y - pr.h + 12.0 or takeoff == PROP_BASE + p_idx) and top_y < ground:
+			if (o.last.y <= pr.last.y - pr.h + 14.0 or takeoff == PROP_BASE + p_idx) and top_y < ground:
 				ground = top_y
 				foot = PROP_BASE + p_idx
 	if not o.ignore:
@@ -612,13 +859,14 @@ func land_person(i: int) -> void:
 				events.append(["bounce", orb_c])
 				return
 
-	var water_limit = water_y + (38.0 if cfg["env"] == "TIDE" else 0.0)
-	if (o.p.y >= ground - 0.05 or (takeoff == foot and absf(o.p.y - ground) < 14.0)) and ground <= water_limit:
+	var water_limit = water_y + (38.0 if cfg.get("env", "CALM") == "TIDE" else 0.0)
+	if (o.p.y >= ground - 0.05 or (takeoff == foot and absf(o.p.y - ground) < 14.0)) and (water_frozen() or ground <= water_limit):
 		if foot >= PROP_BASE and foot < PERSON_BASE:
 			var pr: Prop = props[foot - PROP_BASE]
 			if pr.kind == "orb" and (o.prev & DOWN) == 0:
+				var o_mult: float = 1.18 if is_dilate_surge() else 1.0
 				o.p.y = ground
-				o.v.y = -1035.0 + minf(0.0, pr.v.y * 0.45)
+				o.v.y = -1035.0 * o_mult + minf(0.0, pr.v.y * 0.45)
 				o.foot = FREE
 				o.grace = 0
 				o.thrown_air = true
@@ -637,20 +885,39 @@ func land_person(i: int) -> void:
 	else:
 		o.foot = FREE
 
-	if o.p.y >= minf(water_limit, 920.0):
+	# Check Obsidian Spikes / Hazards
+	for hz in hazards:
+		if o.p.x + 12.0 > hz.x and o.p.x - 12.0 < hz.x + hz.w and o.p.y > hz.y + 4.0 and o.p.y - 54.0 < hz.y + hz.h:
+			o.dead = true
+			o.foot = FREE
+			events.append(["spike_hit", o.p - Vector2(0, 26)])
+			return
+
+	if not water_frozen() and o.p.y >= minf(water_limit, world_h + 25.0):
 		o.dead = true
 		o.foot = FREE
-		events.append(["water", Vector2(o.p.x, minf(water_y, 890.0))])
+		events.append(["water", Vector2(o.p.x, minf(water_y, world_h - 10.0))])
+	elif water_frozen() and o.p.y >= world_h + 25.0:
+		o.dead = true
+		o.foot = FREE
+		events.append(["water", Vector2(o.p.x, world_h - 10.0)])
 
 func find_grabbable(i: int) -> Array:
 	var o: Body = people[i]
 	if o.dead or not o.spawned or o.carried_by >= 0 or o.carry_kind >= 0:
 		return [-1, -1]
-	var best_kind := -1
+	var best_kind := -1 # 0=prop, 1=person, 2=lever
 	var best_id := -1
 	var best_dist := 104.0
 	var is_live = (i == people.size() - 1)
 	var center = o.p - Vector2(0, 34)
+	for li in levers.size():
+		var lv: Lever = levers[li]
+		var d = Vector2(lv.x, lv.y - 32.0).distance_to(center)
+		if d < 88.0 and d < best_dist:
+			best_dist = d
+			best_kind = 2
+			best_id = li
 	for p_idx in props.size():
 		var pr: Prop = props[p_idx]
 		if pr.dead or pr.carrier >= 0 or o.foot == PROP_BASE + p_idx:
@@ -687,14 +954,19 @@ func grip(i: int, k: int) -> void:
 		if o.carry_kind == 0:
 			var pr: Prop = props[o.carry_id]
 			pr.carrier = -1
-			pr.p = clamp_wall(o.p + Vector2(52.0 * o.face, -(64.0 if toss else 14.0)), pr.w, pr.h, o.p.y)
+			pr.p = clamp_wall(o.p + Vector2(52.0 * o.face, -(64.0 if toss else 14.0)), pr.w, pr.h, o.p.y, 0.0, true)
 			pr.last = pr.p
 			pr.v = Vector2.ZERO
+			pr.hover_locked = false
+			pr.hover_timer = 0
 			if toss:
 				var sx = (210.0 if (k & UP) else 445.0) * pr.throw_scale
 				var sy = (-680.0 if (k & UP) else -455.0) * pr.throw_scale
 				pr.v = Vector2(o.face * sx + o.v.x * 0.56, sy + minf(0.0, o.v.y) * 0.42)
 				pr.spin = o.face * 4.2
+				if pr.kind == "hover":
+					pr.hover_timer = 41 # Locks mid-air after ~0.34s!
+					pr.v = Vector2(o.face * sx * 0.92 + o.v.x * 0.45, (-540.0 if (k & UP) else -220.0))
 			pr.foot = FREE
 			events.append(["cast", pr.p])
 		else:
@@ -719,13 +991,19 @@ func grip(i: int, k: int) -> void:
 		o.carry_id = -1
 	else:
 		var target = find_grabbable(i)
-		if target[0] == 0:
+		if target[0] == 2:
+			var lv: Lever = levers[target[1]]
+			lv.on = not lv.on
+			events.append(["lever" if lv.on else "lever_off", Vector2(lv.x, lv.y - 32.0)])
+		elif target[0] == 0:
 			var pr: Prop = props[target[1]]
 			pr.carrier = i
 			pr.foot = FREE
 			pr.v = Vector2.ZERO
 			pr.angle = 0.0
 			pr.spin = 0.0
+			pr.hover_locked = false
+			pr.hover_timer = 0
 			o.carry_kind = 0
 			o.carry_id = target[1]
 			events.append(["pick", pr.p])
@@ -785,6 +1063,20 @@ func move_body(i: int, k: int) -> void:
 		o.prev = k
 		o.squash = move_toward(o.squash, 0.0, DT * 5.2)
 		return
+
+	# Check fixed Bounce Pads
+	var surge_p: float = 1.18 if is_dilate_surge() else 1.0
+	for bp in bounce_pads:
+		if bp.cd == 0 and absf(o.p.x - bp.x) < 46.0 and absf(o.p.y - bp.y) < 26.0 and o.v.y >= -120.0:
+			o.v = Vector2(bp.vx * surge_p if absf(bp.vx) > 5.0 else o.v.x, bp.vy * surge_p)
+			o.foot = FREE
+			o.grace = 0
+			o.thrown_air = true
+			o.squash = 0.96
+			bp.cd = 16
+			bp.anim = 1.0
+			events.append(["bounce_pad", Vector2(bp.x, bp.y)])
+
 	var dir = int(bool(k & RIGHT)) - int(bool(k & LEFT))
 	var press = k & (~o.prev)
 	if dir != 0:
@@ -818,7 +1110,7 @@ func move_body(i: int, k: int) -> void:
 			var base_jump = -775.0
 			if o.carry_kind == 0:
 				var pk = props[o.carry_id].kind
-				base_jump = -650.0 if pk == "stillstone" else (-740.0 if pk == "crate" else -765.0)
+				base_jump = -610.0 if pk == "anvil" else (-650.0 if pk == "stillstone" else (-740.0 if pk == "crate" else -765.0))
 			elif o.carry_kind == 1:
 				base_jump = -725.0
 			var super_vault = false
@@ -826,7 +1118,8 @@ func move_body(i: int, k: int) -> void:
 				var b: Body = people[o.foot - PERSON_BASE]
 				if b.v.y < -40.0 or b.jump_age <= 28:
 					super_vault = true
-					o.v.y = -1195.0
+					# Balanced Echo Vault (-935 instead of cheesy -1195!): still clears designed vault steps (+257px) without breaking tall rooms!
+					o.v.y = -935.0
 					o.thrown_air = true
 					b.squash = 1.0
 					events.append(["resonance", o.p])
@@ -841,18 +1134,21 @@ func move_body(i: int, k: int) -> void:
 		o.v.y *= 0.79
 	o.prev = k
 
-	var max_spd = 375.0
+	var max_spd = 375.0 * (1.22 if is_dilate_surge() else 1.0)
 	if o.crouch:
 		max_spd = 95.0
 	elif o.carry_kind == 0:
 		var pk = props[o.carry_id].kind
-		max_spd = 265.0 if pk == "stillstone" else (340.0 if pk == "crate" else 368.0)
+		max_spd = 230.0 if pk == "anvil" else (265.0 if pk == "stillstone" else (340.0 if pk == "crate" else 368.0))
 	elif o.carry_kind == 1:
 		max_spd = 325.0
-	var rate = 3500.0 if o.foot != FREE else (1100.0 if o.thrown_air else 1920.0)
+	var rate = (520.0 if is_icy() else 3500.0) if o.foot != FREE else (1100.0 if o.thrown_air else 1920.0)
 	if dir != 0 or not o.thrown_air:
 		if not (o.thrown_air and dir == signi(int(o.v.x)) and absf(o.v.x) > max_spd):
 			o.v.x = move_toward(o.v.x, dir * max_spd, rate * DT)
+	var mw_b := monsoon_wind_accel()
+	if absf(mw_b) > 1.0 and o.foot == FREE:
+		o.v.x = clampf(o.v.x + mw_b * DT, -680.0, 680.0)
 
 	var raft_rel_scale := 1.0
 	if o.foot >= PROP_BASE and o.foot < PERSON_BASE:
@@ -872,30 +1168,34 @@ func move_body(i: int, k: int) -> void:
 
 	for p_idx in props.size():
 		var pr: Prop = props[p_idx]
-		if pr.dead or pr.carrier >= 0:
+		if pr.dead or pr.carrier >= 0 or pr.hover_locked:
 			continue
 		if o.p.y > pr.p.y - pr.h + 2.0 and o.p.y - 62.0 < pr.p.y - 2.0:
 			var sum_w = pr.w + 16.0
 			var side = signf(pr.p.x - prev_x)
 			if absf(pr.p.x - o.p.x) < sum_w and absf(pr.last.x - prev_x) >= sum_w - 3.0 and side != 0.0:
 				if dir == int(side):
-					var push_spd = 115.0 if pr.kind == "stillstone" else 210.0
-					var desired = clamp_wall(Vector2(o.p.x + side * sum_w, pr.p.y), pr.w, pr.h, pr.last.y)
+					var push_spd = 75.0 if pr.kind == "anvil" else (115.0 if pr.kind == "stillstone" else 210.0)
+					var desired = clamp_wall(Vector2(o.p.x + side * sum_w, pr.p.y), pr.w, pr.h, pr.last.y, 0.0, true)
 					pr.p.x = move_toward(pr.p.x, desired.x, DT * push_spd)
-					pr.v.x = dir * (push_spd * 0.65)
 				o.p.x = pr.p.x - side * sum_w
 				o.p = clamp_wall(o.p, 16.0, 64.0, o.last.y)
 
 	if o.foot != FREE:
 		o.walk += absf(o.p.x - prev_x) * 0.057
+		var step_i := int(floor(o.walk / 2.2))
+		if step_i != o.last_step_i:
+			o.last_step_i = step_i
+			if i == people.size() - 1 and absf(o.v.x) > 45.0:
+				events.append(["step", o.p])
 
 	o.v.y += gravity * DT
-	if has_updraft() and o.p.x >= 500.0 and o.p.x <= 1000.0 and o.p.y > 390.0:
+	if in_updraft(o.p):
 		o.v.y -= 2260.0 * DT
 		o.v.y = maxf(o.v.y, -420.0)
 		if o.foot == FLOOR_ID or o.foot == FREE:
 			o.foot = FREE
-	if has_gale() and o.p.y < 355.0 and o.foot == FREE:
+	if in_gale(o.p) and o.foot == FREE:
 		o.v.x += 1280.0 * DT
 		o.v.x = minf(o.v.x, 680.0)
 		o.thrown_air = true
@@ -964,7 +1264,7 @@ func check_divergence() -> void:
 			events.append(["diverge", a.p, orig_p])
 
 func check_objectives() -> void:
-	var mode: String = cfg["bell_mode"]
+	var mode: String = cfg.get("bell_mode", "ANY")
 	if mode == "ANY":
 		for p_idx in props.size():
 			var pr: Prop = props[p_idx]
@@ -977,7 +1277,7 @@ func check_objectives() -> void:
 			var a: Body = people[i]
 			if a.dead or not a.spawned:
 				continue
-			if absf(a.p.x - bell.x) < 48.0 and a.p.y <= bell.y + 84.0 and a.p.y > bell.y - 106.0:
+			if absf(a.p.x - bell.x) < 48.0 and a.p.y <= bell.y + 92.0 and a.p.y > bell.y - 106.0:
 				if mode == "RESCUE" and not a.has_lantern:
 					if tick - bell_hit > 70:
 						bell_hit = tick
@@ -998,6 +1298,7 @@ func step(inputs: Array, snaps := [], pins := []) -> void:
 		b.last = b.p
 	for pr in props:
 		pr.last = pr.p
+	update_mechanisms()
 	weight()
 	for idx in props.size():
 		process_prop(idx)
@@ -1040,7 +1341,7 @@ func step(inputs: Array, snaps := [], pins := []) -> void:
 			continue
 		if a.carry_kind == 0:
 			var pr: Prop = props[a.carry_id]
-			pr.p = clamp_wall(a.p + Vector2(a.face * 3.0, -72.0), pr.w, pr.h, a.p.y)
+			pr.p = clamp_wall(a.p + Vector2(a.face * 3.0, -72.0), pr.w, pr.h, a.p.y, 0.0, true)
 		elif a.carry_kind == 1:
 			var b: Body = people[a.carry_id]
 			b.p = clamp_wall(a.p + Vector2(a.face * 3.0, -70.0), 16.0, 64.0, a.p.y)
@@ -1061,11 +1362,26 @@ func freeze() -> Array:
 	var s = [tick, travel, last_travel, speed, left_load, right_load, bell_hit, win, striker]
 	var pb = []
 	for a in people:
-		pb.append([a.p, a.v, a.last, a.foot, a.dead, a.spawned, a.face, a.prev, a.buffer, a.grace, a.squash, a.walk, a.ignore, a.carry_kind, a.carry_id, a.carried_by, a.crouch, a.jump_age, a.bump_cd, a.has_lantern, a.diverged, a.diverge_tick, a.ghost_p, a.thrown_air, a.snap_flash, a.skid_cd])
+		pb.append([a.p, a.v, a.last, a.foot, a.dead, a.spawned, a.face, a.prev, a.buffer, a.grace, a.squash, a.walk, a.last_step_i, a.ignore, a.carry_kind, a.carry_id, a.carried_by, a.crouch, a.jump_age, a.bump_cd, a.has_lantern, a.diverged, a.diverge_tick, a.ghost_p, a.thrown_air, a.snap_flash, a.skid_cd])
 	var prb = []
 	for pr in props:
-		prb.append([pr.p, pr.v, pr.last, pr.foot, pr.dead, pr.carrier, pr.spin, pr.angle, pr.squash, pr.strained])
-	return [s, pb, prb]
+		prb.append([pr.p, pr.v, pr.last, pr.foot, pr.dead, pr.carrier, pr.spin, pr.angle, pr.squash, pr.strained, pr.hover_timer, pr.hover_locked])
+	var crb = []
+	for cr in crumbles:
+		crb.append([cr.state, cr.timer])
+	var plb = []
+	for pl in plates:
+		plb.append([pl.pressed, pl.load_mass])
+	var lvb = []
+	for lv in levers:
+		lvb.append(lv.on)
+	var gtb = []
+	for gt in gates:
+		gtb.append(gt.open_t)
+	var bpb = []
+	for bp in bounce_pads:
+		bpb.append([bp.cd, bp.anim])
+	return [s, pb, prb, crb, plb, lvb, gtb, bpb]
 
 func restore(frame: Array) -> void:
 	var s = frame[0]
@@ -1077,12 +1393,26 @@ func restore(frame: Array) -> void:
 		var b = frame[1][i]
 		a.p = b[0]; a.v = b[1]; a.last = b[2]; a.foot = b[3]; a.dead = b[4]; a.spawned = b[5]
 		a.face = b[6]; a.prev = b[7]; a.buffer = b[8]; a.grace = b[9]; a.squash = b[10]; a.walk = b[11]
-		a.ignore = b[12]; a.carry_kind = b[13]; a.carry_id = b[14]; a.carried_by = b[15]
-		a.crouch = b[16]; a.jump_age = b[17]; a.bump_cd = b[18]; a.has_lantern = b[19]
-		a.diverged = b[20]; a.diverge_tick = b[21]; a.ghost_p = b[22]; a.thrown_air = b[23]
-		a.snap_flash = b[24]; a.skid_cd = b[25]
+		a.last_step_i = b[12]; a.ignore = b[13]; a.carry_kind = b[14]; a.carry_id = b[15]; a.carried_by = b[16]
+		a.crouch = b[17]; a.jump_age = b[18]; a.bump_cd = b[19]; a.has_lantern = b[20]
+		a.diverged = b[21]; a.diverge_tick = b[22]; a.ghost_p = b[23]; a.thrown_air = b[24]
+		a.snap_flash = b[25]; a.skid_cd = b[26]
 	for i in props.size():
 		var pr: Prop = props[i]
-		var b = frame[2][i]
-		pr.p = b[0]; pr.v = b[1]; pr.last = b[2]; pr.foot = b[3]; pr.dead = b[4]
-		pr.carrier = b[5]; pr.spin = b[6]; pr.angle = b[7]; pr.squash = b[8]; pr.strained = b[9]
+		var d = frame[2][i]
+		pr.p = d[0]; pr.v = d[1]; pr.last = d[2]; pr.foot = d[3]; pr.dead = d[4]; pr.carrier = d[5]
+		pr.spin = d[6]; pr.angle = d[7]; pr.squash = d[8]; pr.strained = d[9]
+		pr.hover_timer = d[10]; pr.hover_locked = d[11]
+	for i in crumbles.size():
+		crumbles[i].state = frame[3][i][0]
+		crumbles[i].timer = frame[3][i][1]
+	for i in plates.size():
+		plates[i].pressed = frame[4][i][0]
+		plates[i].load_mass = frame[4][i][1]
+	for i in levers.size():
+		levers[i].on = frame[5][i]
+	for i in gates.size():
+		gates[i].open_t = frame[6][i]
+	for i in bounce_pads.size():
+		bounce_pads[i].cd = frame[7][i][0]
+		bounce_pads[i].anim = frame[7][i][1]

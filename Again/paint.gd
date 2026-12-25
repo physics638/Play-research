@@ -1,19 +1,27 @@
 extends Node2D
-# AGAIN — Dark-Chiaroscuro 2.5D Renderer:
-# - 6 distinct dark biome themes (Crypt, Clockwork Well, Dusk Bridge, Obsidian Vault, Abyssal Sluice, Eclipse Shrine)
-# - Home Screen, Locked 1->6 Chapter Select, Sleek Esc Pause & Settings Modals
-# - WYSIWYG Custom Stage Workshop canvas with 3D Cycles stone tiling
-# - Contextual In-Game Tutorial callouts & Post-Shift Bullet-Time Trajectory Arc.
+# AGAIN v6.0 — Museum-Grade Dark Indie Visuals & Borderless Diegetic UI:
+# - Pre-baked smooth cubic-Gaussian radial bloom (`glow_tex`) — ZERO concentric banding!
+# - Atmospheric haze separation between distant 3D Cycles backdrops & monolithic foreground stone
+# - Non-repetitive ancient stone architecture (corner-only brass brackets, abyssal depth fade, moss tufts)
+# - Borderless Astral Horology UI across Home, Constellation Atlas, Victory, Pause & Settings (volume bars!)
+# - Minimal, faint, object-anchored ONE-TIME key glyphs (ZERO boxy pills, never shown again once learned!)
 
+const Campaigns = preload("res://campaigns.gd")
 const CAST = preload("res://res/cast.png")
 const RELICS = preload("res://res/relics.png")
+const RELICS_V2 = preload("res://res/relics_v2.png")
+const PROPS_V7 = preload("res://res/props_v7.png")
 const FG_FRAME = preload("res://res/fg_frame.png")
 const LEDGE_TILE = preload("res://res/ledge_tile.png")
 const BACKDROPS = [
-	preload("res://res/bg_crypt.png"),
-	preload("res://res/bg_clockwork.png"),
-	preload("res://res/ruins_wind.png"),
-	preload("res://res/ruins_shrine.png"),
+	preload("res://res/bg_crypt.png"),       # 0: 지하성당
+	preload("res://res/bg_clockwork.png"),   # 1: 태엽 수갱
+	preload("res://res/ruins_wind.png"),     # 2: 황혼 협곡
+	preload("res://res/ruins_shrine.png"),   # 3: 월식 성소
+	preload("res://res/bg_cathedral.png"),   # 4: 침수 대성당
+	preload("res://res/bg_foundry.png"),     # 5: 재의 용광로
+	preload("res://res/bg_observatory.png"), # 6: 부서진 천문대
+	preload("res://res/bg_archive.png"),     # 7: 잊혀진 서고
 ]
 const STAGE_TEX = [
 	preload("res://res/stage_0.png"),
@@ -26,48 +34,44 @@ const STAGE_TEX = [
 const SKY_SHADER = preload("res://sky.gdshader")
 const SEA_SHADER = preload("res://sea.gdshader")
 
-const WHITE = Color("f4ecd8")
-const MUTED = Color("9aa8b0")
-const GOLD = Color("e8b85c")
-const GOLD_BRIGHT = Color("ffe08c")
+const IVORY = Color("f2eadb")
+const MUTED = Color("8c98a3")
+const BRASS = Color("d8ae62")
+const BRASS_BRIGHT = Color("ffe094")
 const TEAL = Color("64f2dc")
-const PANEL_BG = Color(0.035, 0.055, 0.078, 0.92)
-const PANEL_BORDER = Color(0.86, 0.68, 0.36, 0.42)
-const BTN_BG = Color(0.065, 0.095, 0.130, 0.88)
-const BTN_HOVER = Color(0.145, 0.190, 0.245, 0.96)
+const ICE = Color("9beeff")
+const EMBER = Color("ff6e42")
+const BTN_BG = Color(0.045, 0.068, 0.095, 0.85)
+const BTN_HOVER = Color(0.115, 0.155, 0.205, 0.94)
+const PANEL_BORDER = Color(0.84, 0.68, 0.38, 0.34)
 const ROPE = Color("483b2a")
 
+const CH_COLS = {
+	"A": Color("ffcf66"),
+	"B": Color("58f2dc"),
+	"C": Color("cc8cff"),
+}
+
 const THEMES = [
-	{ # 0: Midnight Candlelit Crypt (Stage 1)
-		"top": Vector3(0.024, 0.038, 0.058), "mid": Vector3(0.082, 0.118, 0.152), "bot": Vector3(0.038, 0.058, 0.080),
-		"sun": Vector3(1.00, 0.68, 0.32), "sun_pos": Vector2(0.68, 0.24), "sun_str": 0.65, "eclipse": 0.0, "stars": 0.18,
-		"bg_tint": Color(0.86, 0.88, 0.92, 0.72), "accent": Color("d89b48"),
-	},
-	{ # 1: Bronze & Copper Clockwork Well (Stage 2)
-		"top": Vector3(0.036, 0.030, 0.042), "mid": Vector3(0.125, 0.088, 0.074), "bot": Vector3(0.058, 0.044, 0.048),
-		"sun": Vector3(1.00, 0.62, 0.28), "sun_pos": Vector2(0.50, 0.20), "sun_str": 0.72, "eclipse": 0.0, "stars": 0.14,
-		"bg_tint": Color(0.95, 0.82, 0.70, 0.76), "accent": Color("e07b42"),
-	},
-	{ # 2: Stormy Dusk Canyon Bridge (Stage 3)
-		"top": Vector3(0.045, 0.042, 0.088), "mid": Vector3(0.175, 0.118, 0.165), "bot": Vector3(0.072, 0.068, 0.110),
-		"sun": Vector3(0.98, 0.56, 0.44), "sun_pos": Vector2(0.62, 0.30), "sun_str": 0.78, "eclipse": 0.0, "stars": 0.32,
-		"bg_tint": Color(0.88, 0.78, 0.88, 0.76), "accent": Color("d96b68"),
-	},
-	{ # 3: Gilded Obsidian Vault (Stage 4)
-		"top": Vector3(0.020, 0.024, 0.040), "mid": Vector3(0.075, 0.082, 0.122), "bot": Vector3(0.035, 0.040, 0.065),
-		"sun": Vector3(1.00, 0.80, 0.42), "sun_pos": Vector2(0.72, 0.24), "sun_str": 0.62, "eclipse": 0.0, "stars": 0.22,
-		"bg_tint": Color(0.78, 0.82, 0.96, 0.68), "accent": Color("f0c465"),
-	},
-	{ # 4: Bioluminescent Abyssal Sluice (Stage 5)
-		"top": Vector3(0.018, 0.052, 0.072), "mid": Vector3(0.065, 0.168, 0.185), "bot": Vector3(0.028, 0.095, 0.118),
-		"sun": Vector3(0.55, 0.96, 0.86), "sun_pos": Vector2(0.64, 0.22), "sun_str": 0.58, "eclipse": 0.0, "stars": 0.28,
-		"bg_tint": Color(0.68, 0.96, 0.94, 0.72), "accent": Color("54ebd6"),
-	},
-	{ # 5: Black-Sun Eclipse Sanctuary (Stage 6 Finale)
-		"top": Vector3(0.028, 0.018, 0.062), "mid": Vector3(0.115, 0.072, 0.185), "bot": Vector3(0.048, 0.035, 0.098),
-		"sun": Vector3(1.00, 0.72, 0.46), "sun_pos": Vector2(0.637, 0.272), "sun_str": 0.96, "eclipse": 1.0, "stars": 0.75,
-		"bg_tint": Color(0.84, 0.76, 1.05, 0.82), "accent": Color("c58ef5"),
-	},
+	{"top": Vector3(0.022, 0.036, 0.056), "mid": Vector3(0.078, 0.112, 0.148), "bot": Vector3(0.035, 0.054, 0.076), "sun": Vector3(1.00, 0.68, 0.32), "sun_pos": Vector2(0.68, 0.24), "sun_str": 0.65, "eclipse": 0.0, "stars": 0.18, "bg_tint": Color(0.82, 0.84, 0.90, 0.66), "accent": Color("d89b48"), "haze": Color(0.055, 0.082, 0.110, 0.24)},
+	{"top": Vector3(0.034, 0.028, 0.040), "mid": Vector3(0.120, 0.084, 0.070), "bot": Vector3(0.054, 0.040, 0.044), "sun": Vector3(1.00, 0.62, 0.28), "sun_pos": Vector2(0.50, 0.20), "sun_str": 0.72, "eclipse": 0.0, "stars": 0.14, "bg_tint": Color(0.92, 0.78, 0.66, 0.70), "accent": Color("e07b42"), "haze": Color(0.095, 0.064, 0.052, 0.24)},
+	{"top": Vector3(0.042, 0.038, 0.082), "mid": Vector3(0.168, 0.112, 0.160), "bot": Vector3(0.068, 0.064, 0.106), "sun": Vector3(0.98, 0.56, 0.44), "sun_pos": Vector2(0.62, 0.30), "sun_str": 0.78, "eclipse": 0.0, "stars": 0.32, "bg_tint": Color(0.86, 0.75, 0.86, 0.68), "accent": Color("d96b68"), "haze": Color(0.115, 0.078, 0.112, 0.25)},
+	{"top": Vector3(0.018, 0.022, 0.038), "mid": Vector3(0.070, 0.078, 0.118), "bot": Vector3(0.032, 0.038, 0.062), "sun": Vector3(1.00, 0.80, 0.42), "sun_pos": Vector2(0.72, 0.24), "sun_str": 0.62, "eclipse": 0.0, "stars": 0.22, "bg_tint": Color(0.76, 0.80, 0.94, 0.62), "accent": Color("f0c465"), "haze": Color(0.050, 0.058, 0.088, 0.26)},
+	{"top": Vector3(0.016, 0.048, 0.068), "mid": Vector3(0.060, 0.160, 0.180), "bot": Vector3(0.026, 0.090, 0.112), "sun": Vector3(0.55, 0.96, 0.86), "sun_pos": Vector2(0.64, 0.22), "sun_str": 0.58, "eclipse": 0.0, "stars": 0.28, "bg_tint": Color(0.66, 0.94, 0.92, 0.66), "accent": Color("54ebd6"), "haze": Color(0.042, 0.112, 0.128, 0.26)},
+	{"top": Vector3(0.026, 0.016, 0.058), "mid": Vector3(0.110, 0.068, 0.178), "bot": Vector3(0.044, 0.032, 0.094), "sun": Vector3(1.00, 0.72, 0.46), "sun_pos": Vector2(0.637, 0.272), "sun_str": 0.96, "eclipse": 1.0, "stars": 0.75, "bg_tint": Color(0.80, 0.72, 1.00, 0.74), "accent": Color("c58ef5"), "haze": Color(0.072, 0.048, 0.122, 0.24)},
+	{"top": Vector3(0.026, 0.022, 0.030), "mid": Vector3(0.112, 0.082, 0.058), "bot": Vector3(0.046, 0.034, 0.030), "sun": Vector3(1.00, 0.74, 0.36), "sun_pos": Vector2(0.72, 0.22), "sun_str": 0.68, "eclipse": 0.0, "stars": 0.16, "bg_tint": Color(0.92, 0.84, 0.72, 0.72), "accent": Color("ebb860"), "haze": Color(0.082, 0.062, 0.046, 0.24)},
+	{"top": Vector3(0.016, 0.024, 0.064), "mid": Vector3(0.050, 0.092, 0.180), "bot": Vector3(0.026, 0.042, 0.092), "sun": Vector3(0.74, 0.88, 1.00), "sun_pos": Vector2(0.54, 0.24), "sun_str": 0.72, "eclipse": 0.0, "stars": 0.88, "bg_tint": Color(0.80, 0.86, 1.00, 0.72), "accent": Color("7ed4ff"), "haze": Color(0.038, 0.068, 0.132, 0.24)},
+	{"top": Vector3(0.034, 0.016, 0.020), "mid": Vector3(0.138, 0.050, 0.034), "bot": Vector3(0.076, 0.026, 0.022), "sun": Vector3(1.00, 0.48, 0.24), "sun_pos": Vector2(0.60, 0.32), "sun_str": 0.82, "eclipse": 0.0, "stars": 0.18, "bg_tint": Color(0.94, 0.74, 0.68, 0.72), "accent": Color("ff7a45"), "haze": Color(0.105, 0.038, 0.028, 0.24)},
+	{"top": Vector3(0.012, 0.038, 0.052), "mid": Vector3(0.038, 0.130, 0.155), "bot": Vector3(0.018, 0.068, 0.088), "sun": Vector3(0.60, 0.98, 0.88), "sun_pos": Vector2(0.52, 0.26), "sun_str": 0.74, "eclipse": 0.0, "stars": 0.34, "bg_tint": Color(0.70, 0.92, 0.92, 0.72), "accent": Color("58f0d8"), "haze": Color(0.028, 0.095, 0.114, 0.25)},
+]
+
+const ATLAS_NODES = [
+	Vector2(280, 460),
+	Vector2(490, 355),
+	Vector2(700, 470),
+	Vector2(910, 330),
+	Vector2(1120, 455),
+	Vector2(1330, 345),
 ]
 
 var game
@@ -77,6 +81,7 @@ var sky_rect: ColorRect
 var sea_rect: ColorRect
 var hud: Node2D
 var echo_tex: ImageTexture
+var glow_tex: ImageTexture # Smooth cubic-Gaussian volumetric bloom sprite (ZERO banding!)
 var cinema_bar := 0.0
 
 func _make_rect(shader, y: float, h: float) -> ColorRect:
@@ -89,6 +94,24 @@ func _make_rect(shader, y: float, h: float) -> ColorRect:
 	add_child(rect)
 	return rect
 
+func _bake_glow_texture() -> ImageTexture:
+	var sz := 192
+	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+	var half := float(sz) * 0.5
+	for y in sz:
+		for x in sz:
+			var dx := (float(x) + 0.5 - half) / half
+			var dy := (float(y) + 0.5 - half) / half
+			var d := sqrt(dx * dx + dy * dy)
+			if d >= 1.0:
+				img.set_pixel(x, y, Color(1, 1, 1, 0))
+			else:
+				# Smooth Gaussian-like cubic falloff — silky bloom with zero stepped rings!
+				var u := 1.0 - d
+				var a := u * u * u * exp(-d * d * 1.45)
+				img.set_pixel(x, y, Color(1.0, 1.0, 1.0, clampf(a, 0.0, 1.0)))
+	return ImageTexture.create_from_image(img)
+
 func _ready() -> void:
 	game = get_parent()
 	sky_rect = _make_rect(SKY_SHADER, 0, 900)
@@ -97,14 +120,14 @@ func _ready() -> void:
 	hud = Node2D.new()
 	add_child(hud)
 	hud.draw.connect(_draw_hud)
+	glow_tex = _bake_glow_texture()
 	var source: Image = CAST.get_image()
 	if source.is_compressed():
 		source.decompress()
 	for y in source.get_height():
 		for x in range(1210, source.get_width()):
 			var c: Color = source.get_pixel(x, y)
-			if c.a < 0.01:
-				continue
+			if c.a < 0.01: continue
 			var k: float = c.r * 0.43 + c.g * 0.39 + c.b * 0.18
 			source.set_pixel(x, y, Color(k * 0.58, k * 1.15 + 0.16, k * 1.20 + 0.22, c.a * 0.88))
 	echo_tex = ImageTexture.create_from_image(source)
@@ -118,26 +141,27 @@ func _active_cfg() -> Dictionary:
 	if game.mode == "EDITOR":
 		return game.editor.cfg
 	if game.mode in ["HOME", "CHAPTERS"]:
-		return game.room.STAGES[5 if game.unlocked >= 5 else 0]
+		return game.room.CAMPAIGN_STAGES[clampi(game.unlocked_main, 0, 23)]
 	return _cur_world().cfg
 
 func _process(delta: float) -> void:
-	if game == null or game.room == null:
-		return
-	position = game.cam_offset
+	if game == null or game.room == null: return
 	cinema_bar = lerpf(cinema_bar, 1.0 if game.replaying else 0.0, minf(1.0, delta * 7.0))
 
-	var wy: float = game.water_vis_y
+	var z: float = game.cam_zoom if game.mode == "PLAY" else 1.0
+	var screen_wy: float = (game.water_vis_y - game.cam_pos.y) * z
 	if game.mode in ["HOME", "CHAPTERS"]:
-		wy = 835.0
-	sea_rect.visible = (wy < 898.0)
-	sea_rect.position.y = wy - 4.0
-	sea_rect.size.y = maxf(20.0, 912.0 - wy)
+		screen_wy = 842.0
+	elif game.mode == "EDITOR":
+		screen_wy = 999.0
+	sea_rect.visible = (screen_wy < 898.0) and (game.mode != "EDITOR")
+	sea_rect.position.y = maxf(0.0, screen_wy - 4.0)
+	sea_rect.size.y = maxf(20.0, 912.0 - sea_rect.position.y)
 
 	var cfg := _active_cfg()
-	var th_idx := clampi(int(cfg.get("theme", 0)), 0, THEMES.size() - 1)
+	var th_idx := clampi(int(cfg.get("theme", 6)), 0, THEMES.size() - 1)
 	if game.mode in ["HOME", "CHAPTERS"]:
-		th_idx = 5 if game.unlocked >= 4 else 0
+		th_idx = 5 if game.unlocked_main >= 18 else 6
 	var th: Dictionary = THEMES[th_idx]
 	var mat: ShaderMaterial = sky_rect.material
 	mat.set_shader_parameter("sky_top", th["top"])
@@ -149,7 +173,7 @@ func _process(delta: float) -> void:
 	mat.set_shader_parameter("eclipse_mode", th["eclipse"])
 	mat.set_shader_parameter("wind_fx", game.wind_vis)
 	mat.set_shader_parameter("star_fx", float(th["stars"]) + game.low_g_vis * 0.45)
-	mat.set_shader_parameter("vignette", 0.62 if game.mode in ["HOME", "CHAPTERS"] else 0.48)
+	mat.set_shader_parameter("vignette", 0.72 if game.mode in ["HOME", "CHAPTERS"] else 0.50)
 	queue_redraw()
 	hud.queue_redraw()
 
@@ -159,62 +183,101 @@ func _part(src: Rect2, dst: Rect2, tint := Color.WHITE, echo := false) -> void:
 func _relic(cell: int, dst: Rect2, tint := Color.WHITE) -> void:
 	draw_texture_rect_region(RELICS, dst, Rect2(cell * 360.0, 0.0, 360.0, 360.0), tint)
 
+func _relic_v2(cell: int, dst: Rect2, tint := Color.WHITE) -> void:
+	draw_texture_rect_region(RELICS_V2, dst, Rect2(cell * 360.0, 0.0, 360.0, 360.0), tint)
+
+func _prop_v7(col: int, row: int, dst: Rect2, tint := Color.WHITE) -> void:
+	draw_texture_rect_region(PROPS_V7, dst, Rect2(col * 400.0, row * 400.0, 400.0, 400.0), tint)
+
+func _prop_v7_sub(src: Rect2, dst: Rect2, tint := Color.WHITE) -> void:
+	draw_texture_rect_region(PROPS_V7, dst, src, tint)
+
+# Silky smooth Gaussian glow (replaces concentric onion-ring circles!)
 func _halo(at: Vector2, r: float, col: Color, intensity: float) -> void:
-	for i in range(12, 0, -1):
-		draw_circle(at, r * i / 12.0, Color(col, intensity * (13 - i) / 80.0))
+	if glow_tex == null: return
+	draw_texture_rect(glow_tex, Rect2(at.x - r, at.y - r, r * 2.0, r * 2.0), false, Color(col.r, col.g, col.b, clampf(intensity * 0.58, 0.0, 1.0)))
+
+func _hud_halo(at: Vector2, r: float, col: Color, intensity: float) -> void:
+	if glow_tex == null: return
+	hud.draw_texture_rect(glow_tex, Rect2(at.x - r, at.y - r, r * 2.0, r * 2.0), false, Color(col.r, col.g, col.b, clampf(intensity * 0.55, 0.0, 1.0)))
+
+func _draw_scrolling_backdrop(bg_idx: int, tint: Color, scroll_x: float, scroll_y: float) -> void:
+	var tex: Texture2D = BACKDROPS[clampi(bg_idx, 0, BACKDROPS.size() - 1)]
+	var px: float = -fposmod(scroll_x * 0.22, 1600.0)
+	var py: float = -fposmod(scroll_y * 0.13, 960.0)
+	for ox in [0.0, 1600.0]:
+		var sx: float = px + ox
+		if sx > 1620.0 or sx + 1600.0 < -20.0: continue
+		for oy in [0.0, 960.0]:
+			var sy: float = py + oy
+			if sy > 920.0 or sy + 960.0 < -20.0: continue
+			draw_texture_rect(tex, Rect2(sx, sy, 1604.0, 964.0), false, tint)
+
+func _world_xf() -> Vector2:
+	return -game.cam_pos * game.cam_zoom + game.cam_offset
 
 func _draw() -> void:
-	if game == null or game.room == null:
-		return
+	if game == null or game.room == null: return
 	t = game.clock
 	if game.mode in ["HOME", "CHAPTERS"]:
-		_draw_home_scene()
-		return
+		_draw_home_scene(); return
 	if game.mode == "EDITOR":
-		_draw_editor_scene()
-		return
+		_draw_editor_scene(); return
 
 	w = _cur_world()
 	var cfg: Dictionary = w.cfg
-	var env: String = cfg["env"]
+	var env: String = str(cfg.get("env", "CALM"))
 	var th_idx := clampi(int(cfg.get("theme", 0)), 0, THEMES.size() - 1)
 	var th: Dictionary = THEMES[th_idx]
-	var act = w.active()
-	var parallax_x = clampf((act.p.x - 800.0) * 0.014, -14.0, 14.0)
-
 	var bg_idx := clampi(int(cfg.get("backdrop", 0)), 0, BACKDROPS.size() - 1)
-	draw_texture_rect(BACKDROPS[bg_idx], Rect2(-16.0 - parallax_x + sin(t * 0.20) * 3.0, 0.0, 1632.0, 900.0), false, th["bg_tint"])
 
+	# 1. Far parallax backdrop + atmospheric depth mist veil (crisp figure-ground separation!)
+	_draw_scrolling_backdrop(bg_idx, th["bg_tint"], game.cam_pos.x, game.cam_pos.y)
+	draw_rect(Rect2(0, 0, 1600, 900), th["haze"])
 	_draw_ambient_motes(env, th["accent"])
-	if env == "WIND":
-		_draw_wind_machinery()
 
-	# Campaign uses sculpted Blender stage render; Custom Stage uses 3D Blender ledge_tile!
-	if w.is_custom:
-		_draw_tiled_ledges(cfg["ledges"], th["accent"])
-	else:
+	# 2. World-space zoomed scrolling camera
+	var z: float = game.cam_zoom
+	var shift := _world_xf()
+	draw_set_transform(shift, 0.0, Vector2(z, z))
+
+	if env == "WIND": _draw_wind_machinery()
+	_draw_decors(cfg.get("decors", []))
+	_draw_circuit_wires()
+
+	if (not w.is_custom) and w.track == "tutorial" and w.stage < STAGE_TEX.size():
 		draw_texture_rect(STAGE_TEX[w.stage], Rect2(0, 0, 1600, 900), false)
+	else:
+		_draw_monolithic_ledges(cfg.get("ledges", []), th["accent"])
 
-	if env == "TIDE":
-		_draw_tide_guides()
-	if env != "CALM":
-		_draw_cycle_dial(env)
-	if cfg["has_pulley"]:
-		_rig()
-	_bell_at(w.bell, w.win, cfg["bell_mode"])
-	if env == "WIND" and game.wind_vis > 0.05:
-		_draw_wind_ribbons()
+	if w.is_icy():
+		for l in cfg.get("ledges", []):
+			draw_line(Vector2(float(l[0]), float(l[2]) + 2.0), Vector2(float(l[1]), float(l[2]) + 2.0), Color(ICE, 0.72), 4.5)
+	if w.water_frozen():
+		draw_rect(Rect2(0, w.water_y, w.world_w, 26.0), Color(0.62, 0.90, 1.0, 0.50))
+		draw_line(Vector2(0, w.water_y), Vector2(w.world_w, w.water_y), Color(IVORY, 0.90), 3.2)
+		for ix in range(80, int(w.world_w), 120):
+			draw_line(Vector2(ix, w.water_y + 2), Vector2(ix - 28, w.water_y + 22), Color(IVORY, 0.30), 1.8)
 
+	_draw_hazards()
+	_draw_crumbles()
+	_draw_bounce_pads()
+	_draw_plates()
+	_draw_levers()
+	_draw_relic_gates()
+	_draw_gates()
+
+	if env == "TIDE": _draw_tide_guides()
+	if cfg.get("has_pulley", false): _rig()
+	_bell_at(w.bell, w.win, str(cfg.get("bell_mode", "ANY")))
+	if env in ["WIND", "MONSOON"]: _draw_wind_ribbons(env)
+	_draw_wind_zones()
 	_draw_rewind_tether()
 	_draw_divergence_ghosts()
 
-	for i in w.people.size():
-		_doll(i)
-	for p_idx in w.props.size():
-		_draw_prop(p_idx)
-
-	if game.rewinding and game.anchor_active:
-		_draw_stasis_dome()
+	for i in w.people.size(): _doll(i)
+	for p_idx in w.props.size(): _draw_prop(p_idx)
+	if game.rewinding and game.anchor_active: _draw_stasis_dome()
 
 	if t - game.lantern_guide < 1.6 and w.people.size() > 0 and not w.people[0].dead:
 		var k = 1.0 - (t - game.lantern_guide) / 1.6
@@ -223,828 +286,887 @@ func _draw() -> void:
 		var mid = (a_pt + b_pt) * 0.5 + Vector2(0, -90)
 		for step_i in 18:
 			var u = float(step_i) / 17.0
-			var pt = a_pt.lerp(mid, u).lerp(mid.lerp(b_pt, u), u)
-			draw_circle(pt, 4.5 * k, Color(GOLD, 0.85 * k))
+			draw_circle(a_pt.lerp(mid, u).lerp(mid.lerp(b_pt, u), u), 4.0 * k, Color(BRASS, 0.85 * k))
 
 	_draw_splashes()
-	draw_texture_rect(FG_FRAME, Rect2(-18.0 + parallax_x * 1.8, 0.0, 1636.0, 900.0), false, Color(1, 1, 1, 0.92))
-
 	if t - game.reset_time < 0.52:
 		var k = (t - game.reset_time) / 0.52
-		draw_arc(cfg["spawn"] - Vector2(0, 24), 30.0 + 480.0 * k, 0.0, TAU, 96, Color(0.82, 1.0, 0.96, 0.55 * (1.0 - k)), 4.5, true)
+		draw_arc(cfg["spawn"] - Vector2(0, 24), 30.0 + 480.0 * k, 0.0, TAU, 96, Color(0.82, 1.0, 0.96, 0.45 * (1.0 - k)), 3.2, true)
+
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var px_fg := clampf(game.cam_pos.x * 0.025, -24.0, 24.0)
+	draw_texture_rect(FG_FRAME, Rect2(-24.0 - px_fg, 0.0, 1648.0, 900.0), false, Color(1, 1, 1, 0.82))
+
 	if game.rewinding:
-		var wash = Color(0.05, 0.48, 0.58, 0.16) if not game.anchor_active else Color(0.10, 0.36, 0.52, 0.20)
-		draw_rect(Rect2(0, 0, 1600, 900), wash)
+		draw_rect(Rect2(0, 0, 1600, 900), Color(0.05, 0.48, 0.58, 0.12))
 	elif game.snap_coyote > 0.0:
-		# Subtle golden slow-mo bullet-time shimmer!
-		var ck = clampf(game.snap_coyote / 0.38, 0.0, 1.0)
-		draw_rect(Rect2(0, 0, 1600, 900), Color(0.95, 0.76, 0.32, 0.08 * ck))
+		draw_rect(Rect2(0, 0, 1600, 900), Color(0.95, 0.76, 0.32, 0.07 * clampf(game.snap_coyote / 0.38, 0.0, 1.0)))
+	elif env == "DILATE" and w.cycle == 1:
+		draw_rect(Rect2(0, 0, 1600, 900), Color(0.90, 0.66, 0.24, 0.055))
+	elif w.is_phase_buoyant():
+		draw_rect(Rect2(0, 0, 1600, 900), Color(0.18, 0.86, 0.78, 0.045))
+
+func _draw_astrolabe_bg(center: Vector2, scale_r: float, alpha := 0.20) -> void:
+	var c := Color(BRASS, alpha)
+	draw_arc(center, 260.0 * scale_r, 0.0, TAU, 96, c, 1.1, true)
+	draw_arc(center, 212.0 * scale_r, t * 0.05, t * 0.05 + PI * 1.65, 72, Color(BRASS, alpha * 1.3), 1.3, true)
+	draw_arc(center, 164.0 * scale_r, -t * 0.08, -t * 0.08 + PI * 1.40, 64, Color(IVORY, alpha * 0.6), 0.9, true)
+	for i in 12:
+		var a := float(i) * TAU / 12.0 + t * 0.015
+		draw_line(center + Vector2(cos(a), sin(a)) * (253.0 * scale_r), center + Vector2(cos(a), sin(a)) * (267.0 * scale_r), c, 1.0, true)
 
 func _draw_home_scene() -> void:
-	# Moody dark sanctuary diorama living behind Home & Chapter Select!
-	var bg_i := 3 if game.unlocked >= 4 else 0
-	draw_texture_rect(BACKDROPS[bg_i], Rect2(-8.0 + sin(t * 0.18) * 5.0, 0.0, 1616.0, 900.0), false, Color(0.72, 0.76, 0.88, 0.68))
-	_draw_ambient_motes("GRAVITY" if bg_i == 3 else "CALM", GOLD)
-	# Silhouette stone plinth on right with swaying Golden Bell & resting wanderer + lantern!
-	_draw_tiled_ledges([[940.0, 1620.0, 640.0, 960.0], [-20.0, 520.0, 720.0, 960.0]], GOLD)
-	_bell_at(Vector2(1260, 410), false, "RESCUE")
-	# Resting hero + warm flickering lantern on the right stone ledge
-	var hp := Vector2(1090, 640)
-	_halo(hp - Vector2(-34, 34), 195.0, Color("ffb84d"), 0.82 + 0.14 * sin(t * 3.8))
-	draw_set_transform(hp, 0.0, Vector2(1, 0.18))
-	draw_circle(Vector2.ZERO, 28.0, Color("000c1490"))
+	var bg_i := 3 if game.unlocked_main >= 18 else 7
+	draw_texture_rect(BACKDROPS[bg_i], Rect2(-8.0 + sin(t * 0.16) * 6.0, 0.0, 1616.0, 900.0), false, Color(0.70, 0.72, 0.82, 0.68))
+	draw_rect(Rect2(0, 0, 1600, 900), Color(0.03, 0.04, 0.06, 0.26))
+	_draw_astrolabe_bg(Vector2(1248, 398), 1.28, 0.22)
+	_draw_ambient_motes("GRAVITY" if bg_i == 3 else "CALM", BRASS)
+	_draw_monolithic_ledges([[940.0, 1620.0, 648.0, 960.0]], BRASS)
+	_draw_decors([{"kind": "brazier", "x": 1418.0, "y": 648.0}, {"kind": "brazier", "x": 1002.0, "y": 648.0}])
+	_bell_at(Vector2(1250, 412), false, "RESCUE")
+	var hp := Vector2(1118, 648)
+	_halo(hp - Vector2(-34, 34), 210.0, Color("ffbb5c"), 0.62 + 0.10 * sin(t * 3.6))
+	draw_set_transform(hp, 0.0, Vector2(1, 0.18)); draw_circle(Vector2.ZERO, 28.0, Color("000c1490")); draw_set_transform(hp, 0.0, Vector2.ONE)
+	var flap := sin(t * 3.5) * 0.08
+	draw_set_transform(hp + Vector2(-8, -36), flap, Vector2(1.0, 1.0))
+	_prop_v7_sub(Rect2(1250, 944, 292, 124), Rect2(-44, -10, 48, 22), Color("d6361c"))
 	draw_set_transform(hp, 0.0, Vector2.ONE)
-	var flap := sin(t * 3.5) * 3.5
-	draw_colored_polygon(PackedVector2Array([
-		Vector2(-10, -39), Vector2(-25, -36 + flap * 0.3),
-		Vector2(-46, -38 + flap), Vector2(-40, -31 + flap),
-		Vector2(-48, -27 + flap), Vector2(-25, -26 + flap * 0.3), Vector2(-9, -30)
-	]), Color("c92f16"))
-	for q in [-1, 1]:
-		_part(Rect2(1625, 750, 147, 270), Rect2(q * 8 - 6, -25, 14, 26))
+	for q in [-1, 1]: _part(Rect2(1625, 750, 147, 270), Rect2(q * 8 - 6, -25, 14, 26))
 	_part(Rect2(1235, 444, 288, 260), Rect2(-23, -43, 46, 35))
 	_part(Rect2(1610, 449, 115, 254), Rect2(6, -32, 12, 25))
-	var head := hp + Vector2(0, -53.0 + sin(t * 2.2) * 1.2)
-	draw_set_transform(head, 0.03 * sin(t * 1.4), Vector2.ONE)
+	draw_set_transform(hp + Vector2(0, -53.0 + sin(t * 2.2) * 1.2), 0.03 * sin(t * 1.4), Vector2.ONE)
 	_part(Rect2(1236, 12, 370, 370), Rect2(-29, -31, 58, 58))
-	if fposmod(t, 4.2) > 4.08:
-		draw_rect(Rect2(1, -5, 17, 6), Color("0e1921"))
+	if fposmod(t, 4.2) > 4.08: draw_rect(Rect2(1, -5, 17, 6), Color("0e1921"))
 	draw_set_transform(Vector2.ZERO)
 	_relic(3, Rect2(hp.x + 28, hp.y - 54, 48, 54))
-	draw_texture_rect(FG_FRAME, Rect2(0, 0, 1600, 900), false, Color(1, 1, 1, 0.95))
+	# Smooth atmospheric left gradient veil
+	for step_i in 24:
+		var u := 1.0 - float(step_i) / 24.0
+		draw_rect(Rect2(float(step_i) * 34.0, 0, 35.0, 900.0), Color(0.014, 0.022, 0.034, u * u * 0.74))
+	draw_texture_rect(FG_FRAME, Rect2(0, 0, 1600, 900), false, Color(1, 1, 1, 0.90))
 
-func _draw_tiled_ledges(ledges: Array, accent_col: Color) -> void:
+# Monolithic sculpted stone — ZERO repetitive seams or inner floor brackets!
+func _edge_exposed(ledges: Array, px: float, py: float) -> bool:
+	for ol in ledges:
+		if px >= float(ol[0]) and px <= float(ol[1]) and py >= float(ol[2]) and py <= float(ol[3]):
+			return false
+	return true
+
+func _draw_monolithic_ledges(ledges: Array, accent_col: Color) -> void:
 	for l in ledges:
-		var x1 := float(l[0])
-		var x2 := float(l[1])
-		var y1 := float(l[2])
-		var y2 := float(l[3])
-		var rw := maxf(20.0, x2 - x1)
-		var rh := maxf(20.0, y2 - y1)
-		# Dark stone core fill + 3D Blender tiled stone slices
-		draw_rect(Rect2(x1, y1 + 6, rw, rh - 6), Color("0b141c"))
+		var x1 := float(l[0]); var x2 := float(l[1]); var y1 := float(l[2]); var y2 := float(l[3])
+		var rw := maxf(8.0, x2 - x1); var rh := maxf(8.0, y2 - y1)
+		if rh <= 2.0: continue
+		# Rich deep basalt base
+		draw_rect(Rect2(x1, y1, rw, rh), Color("0b141c"))
+		# Softly varied Cycles stone grain (muted alpha + offset breaks tile repetition!)
 		var cx := x1
 		while cx < x2 - 0.5:
 			var sw := minf(192.0, x2 - cx)
 			var cy := y1
 			while cy < y2 - 0.5:
 				var sh := minf(192.0, y2 - cy)
-				var src_y := 0.0 if cy == y1 else 44.0
-				var src_h := minf(256.0 - src_y, sh * 1.33)
-				draw_texture_rect_region(LEDGE_TILE, Rect2(cx, cy, sw, sh), Rect2(0, src_y, sw * 1.33, src_h))
+				var src_x := fposmod(floorf(cx / 192.0) * 37.0 + floorf(cy / 192.0) * 19.0, 48.0)
+				var src_y := 52.0 # Skip top bright rivet strip inside texture!
+				var src_w := minf(256.0 - src_x, sw * 1.05)
+				var src_h := minf(256.0 - src_y, sh * 1.05)
+				draw_texture_rect_region(LEDGE_TILE, Rect2(cx, cy, sw, sh), Rect2(src_x, src_y, src_w, src_h), Color(0.68, 0.75, 0.84, 0.24))
 				cy += sh
 			cx += sw
-		draw_line(Vector2(x1, y1 + 2), Vector2(x2, y1 + 2), Color(accent_col, 0.36), 2.5, true)
-		draw_rect(Rect2(x1, y1, rw, rh), Color(0.03, 0.06, 0.09, 0.55), false, 2.0)
+		# Subtle long horizontal masonry strata spanning the whole monolith
+		if rh > 96.0:
+			var sy_s := y1 + 88.0
+			while sy_s < y2 - 28.0:
+				draw_line(Vector2(x1 + 4.0, sy_s), Vector2(x2 - 4.0, sy_s), Color(0.03, 0.05, 0.08, 0.42), 2.0)
+				draw_line(Vector2(x1 + 4.0, sy_s + 2.0), Vector2(x2 - 4.0, sy_s + 2.0), Color(0.28, 0.36, 0.44, 0.07), 1.0)
+				sy_s += 96.0
+		# Vertical abyssal shadow falloff into darkness
+		if rh > 70.0:
+			var bands := 7
+			var bh := rh / float(bands)
+			for b_i in bands:
+				var u := float(b_i) / float(bands)
+				draw_rect(Rect2(x1, y1 + b_i * bh, rw, bh + 1.0), Color(0.014, 0.022, 0.034, u * u * 0.72))
+		# Sculpted top coping slab & subtle rim light
+		draw_rect(Rect2(x1, y1, rw, minf(16.0, rh)), Color("1a2a36"))
+		draw_line(Vector2(x1, y1 + 1.5), Vector2(x2, y1 + 1.5), Color(accent_col, 0.44), 2.1, true)
+		draw_line(Vector2(x1, y1 + minf(16.0, rh)), Vector2(x2, y1 + minf(16.0, rh)), Color(0.02, 0.03, 0.05, 0.75), 2.0)
+		# Subtle worn brass brackets ONLY at genuinely exposed outer corners!
+		if rh > 42.0 and rw > 42.0:
+			if x1 > 4.0 and _edge_exposed(ledges, x1 - 5.0, y1 + 10.0):
+				draw_rect(Rect2(x1, y1 + 1, 13, 32), Color(BRASS, 0.34))
+				draw_circle(Vector2(x1 + 6.5, y1 + 11), 2.2, Color(BRASS_BRIGHT, 0.52))
+			if x2 < 4380.0 and _edge_exposed(ledges, x2 + 5.0, y1 + 10.0):
+				draw_rect(Rect2(x2 - 13, y1 + 1, 13, 32), Color(BRASS, 0.34))
+				draw_circle(Vector2(x2 - 6.5, y1 + 11), 2.2, Color(BRASS_BRIGHT, 0.52))
 
-func _draw_editor_scene() -> void:
-	var ed = game.editor
-	var cfg: Dictionary = ed.cfg
-	var th_idx := clampi(int(cfg.get("theme", 0)), 0, THEMES.size() - 1)
-	var th: Dictionary = THEMES[th_idx]
-	var bg_idx := clampi(int(cfg.get("backdrop", 0)), 0, BACKDROPS.size() - 1)
-	draw_texture_rect(BACKDROPS[bg_idx], Rect2(0, 0, 1600, 900), false, th["bg_tint"])
+func _draw_decors(decors: Array) -> void:
+	var z: float = game.cam_zoom if game.mode == "PLAY" else (game.editor.zoom if game.mode == "EDITOR" else 1.0)
+	var bxf: Vector2 = _world_xf() if game.mode == "PLAY" else (game.editor.canvas_rect().position - game.editor.cam_pos * game.editor.zoom if game.mode == "EDITOR" else Vector2.ZERO)
+	for d in decors:
+		var kind := str(d.get("kind", "brazier"))
+		var dx := float(d.get("x", 0.0)); var dy := float(d.get("y", 0.0)); var sc := float(d.get("scale", 1.0))
+		match kind:
+			"brazier":
+				_halo(Vector2(dx, dy - 42.0 * sc), 155.0 * sc, Color("ffa83c"), 0.56 * (0.88 + 0.12 * sin(t * 6.5 + dx * 0.05)))
+				_relic_v2(2, Rect2(dx - 38.0 * sc, dy - 72.0 * sc, 76.0 * sc, 76.0 * sc))
+			"pillar":
+				var ph := 280.0 * sc
+				_prop_v7_sub(Rect2(124, 22, 150, 356), Rect2(dx - 52.0 * sc, dy - ph, 104.0 * sc, ph + 2.0 * sc), Color(0.70, 0.75, 0.82, 0.94))
+			"statue":
+				_halo(Vector2(dx, dy - 78 * sc), 58.0 * sc, BRASS, 0.24)
+				_prop_v7_sub(Rect2(520, 36, 160, 342), Rect2(dx - 44.0 * sc, dy - 168.0 * sc, 88.0 * sc, 170.0 * sc), Color(0.76, 0.80, 0.86, 0.96))
+			"banner":
+				var sway_ang := sin(t * 2.1 + dx * 0.03) * 0.055
+				draw_set_transform(bxf + Vector2(dx, dy) * z, sway_ang, Vector2(z, z))
+				_prop_v7_sub(Rect2(880, 26, 240, 334), Rect2(-46.0 * sc, -4.0 * sc, 92.0 * sc, 130.0 * sc), Color(0.96, 0.92, 0.90, 0.98))
+				draw_set_transform(bxf, 0.0, Vector2(z, z))
+			"chain":
+				var cy := dy
+				while cy < dy + 420.0 * sc:
+					_prop_v7_sub(Rect2(1348, 2, 104, 396), Rect2(dx - 14.0 * sc, cy, 28.0 * sc, 106.0 * sc), Color(0.88, 0.90, 0.94, 0.94))
+					cy += 98.0 * sc
+			"gear":
+				draw_set_transform(bxf + Vector2(dx, dy) * z, t * 0.42 * (1.0 if int(dx) % 2 == 0 else -1.0), Vector2(z, z))
+				_relic(4, Rect2(-85 * sc, -85 * sc, 170 * sc, 170 * sc), Color(0.50, 0.54, 0.58, 0.45))
+				draw_set_transform(bxf, 0.0, Vector2(z, z))
 
-	# Subtle 20px architectural blueprint grid
-	for gx in range(0, 1601, 40):
-		draw_line(Vector2(gx, 64), Vector2(gx, 836), Color(1, 1, 1, 0.045), 1.0)
-	for gy in range(80, 836, 40):
-		draw_line(Vector2(0, gy), Vector2(1600, gy), Color(1, 1, 1, 0.045), 1.0)
+func _draw_circuit_wires() -> void:
+	var src_pts := []
+	if game.mode == "EDITOR":
+		for pl in game.editor.cfg.get("plates", []): src_pts.append([Vector2(pl["x"], pl["y"]), str(pl.get("ch", "A")), false])
+		for lv in game.editor.cfg.get("levers", []): src_pts.append([Vector2(lv["x"], lv["y"] - 24), str(lv.get("ch", "A")), false])
+		for gt in game.editor.cfg.get("gates", []):
+			var ch := str(gt.get("ch", "A"))
+			var dst := Vector2(float(gt["x"]) + float(gt["w"]) * 0.5, float(gt["y"]) + float(gt["h"]) * 0.5)
+			for s in src_pts:
+				if s[1] == ch: draw_dashed_line(s[0], dst, Color(CH_COLS.get(ch, BRASS), 0.45), 2.0, 10.0)
+		return
+	for pl in w.plates: src_pts.append([Vector2(pl.x, pl.y), pl.ch, pl.pressed])
+	for lv in w.levers: src_pts.append([Vector2(lv.x, lv.y - 24), lv.ch, lv.on])
+	for gt in w.gates:
+		var dst := Vector2(gt.x + gt.w * 0.5, gt.y + gt.h * 0.5)
+		for s in src_pts:
+			if s[1] == gt.ch:
+				var col: Color = CH_COLS.get(gt.ch, BRASS)
+				draw_dashed_line(s[0], dst, Color(col, 0.65 if s[2] else 0.18), 2.2 if s[2] else 1.2, 12.0)
 
-	_draw_tiled_ledges(cfg["ledges"], th["accent"])
-	if cfg.get("has_pulley", false):
-		for i in 2:
-			var lx := 230.0 if i == 0 else 870.0
-			var ly := 445.0 if i == 0 else 700.0
-			_rope(Vector2(lx, 115), Vector2(lx, ly - 83), 6.0)
-			_part(Rect2(23, 443, 950, 151), Rect2(lx - 108, ly - 3, 216, 35))
+func _draw_hazards() -> void:
+	for hz in w.hazards:
+		var seg_w := 88.0
+		var n_seg := maxi(1, int(round(float(hz.w) / seg_w)))
+		var ew: float = float(hz.w) / float(n_seg)
+		_halo(Vector2(hz.x + hz.w * 0.5, hz.y + hz.h * 0.5), hz.w * 0.44, Color("e03c54"), 0.24)
+		for i in n_seg:
+			_prop_v7_sub(Rect2(40, 482, 320, 256), Rect2(float(hz.x) + i * ew - 2.0, float(hz.y) - 24.0, ew + 4.0, float(hz.h) + 26.0), Color(1.0, 0.96, 0.96, 0.98))
 
-	# Draw Spawn marker
-	var sp: Vector2 = cfg["spawn"]
-	_halo(sp - Vector2(0, 34), 68.0, TEAL, 0.42)
-	_part(Rect2(1235, 444, 288, 260), Rect2(sp.x - 22, sp.y - 43, 44, 34))
-	_part(Rect2(1236, 12, 370, 370), Rect2(sp.x - 27, sp.y - 82, 54, 54))
+func _draw_crumbles() -> void:
+	for cr in w.crumbles:
+		var rw: float = cr.x2 - cr.x1
+		if cr.state == 2:
+			draw_rect(Rect2(cr.x1, cr.y, rw, cr.h), Color(BRASS, 0.14), false, 1.2); continue
+		var jitter := Vector2(sin(t * 62.0) * 3.4, cos(t * 48.0) * 2.2) if cr.state == 1 else Vector2.ZERO
+		var r := Rect2(cr.x1 + jitter.x, cr.y + jitter.y, rw, cr.h)
+		var tint := Color(1.18, 0.78, 0.62) if cr.state == 1 else Color.WHITE
+		_prop_v7_sub(Rect2(438, 546, 322, 106), Rect2(r.position.x - 3.0, r.position.y - 2.0, rw + 6.0, cr.h + 4.0), tint)
+		if cr.state == 1:
+			_halo(r.get_center(), rw * 0.45, EMBER, 0.30 + 0.16 * sin(t * 32.0))
 
-	# Draw Bell
-	_bell_at(cfg["bell"], false, cfg.get("bell_mode", "ANY"))
+func _draw_bounce_pads() -> void:
+	for bp in w.bounce_pads:
+		var lift: float = bp.anim * 16.0
+		var col := BRASS_BRIGHT if bp.anim > 0.05 else BRASS
+		_halo(Vector2(bp.x, bp.y - 12.0), 68.0, col, 0.34 + bp.anim * 0.48)
+		_prop_v7_sub(Rect2(852, 558, 294, 144), Rect2(bp.x - 40.0, bp.y - 36.0 - lift * 0.6, 80.0, 38.0 + lift * 0.6), Color(1.15, 1.06, 0.92) if bp.anim > 0.05 else Color.WHITE)
+		var dir := Vector2(bp.vx, bp.vy).normalized()
+		var c := Vector2(bp.x, bp.y - 44.0 - sin(t * 4.5) * 4.0) + dir * 10.0
+		var perp := Vector2(-dir.y, dir.x)
+		draw_polyline(PackedVector2Array([c - dir * 7 - perp * 6, c, c - dir * 7 + perp * 6]), Color(col, 0.65), 2.0, true)
 
-	# Draw Props
-	for pr in cfg["props"]:
-		var p: Vector2 = pr["p"] - Vector2(0, 32)
-		match pr["kind"]:
-			"stillstone": _relic(0, Rect2(p.x - 55, p.y - 55, 110, 110))
-			"orb": _relic(1, Rect2(p.x - 49, p.y - 49, 98, 98))
-			"drift": _relic(2, Rect2(p.x - 60, p.y - 56, 120, 112))
-			_: _part(Rect2(842, 43, 308, 293), Rect2(p.x - 34, p.y - 33, 68, 66))
-
-	# Drag ledge preview or cursor snap preview
-	if ed.dragging:
-		var r: Rect2 = ed.preview_drag_rect()
-		draw_rect(r, Color(GOLD, 0.22), true)
-		draw_rect(r, GOLD, false, 2.5)
-	elif ed.hover_pos.y >= 66.0 and ed.hover_pos.y <= 834.0:
-		var cp: Vector2 = ed.snap20(ed.hover_pos)
-		draw_arc(cp, 10.0, 0.0, TAU, 24, Color(GOLD, 0.65), 2.0, true)
-
-func _draw_ambient_motes(env: String, accent: Color) -> void:
-	for i in 52:
-		var mx: float
-		var my: float
-		if env == "GRAVITY" and game.low_g_vis > 0.1:
-			mx = fposmod(i * 279.62 + sin(t * 0.7 + i) * 18.0, 1600.0)
-			my = fposmod(i * 143.82 - t * 36.0 * game.low_g_vis, 820.0)
-			draw_circle(Vector2(mx, my), 1.7 + 1.0 * cos(t * 2.0 + i), Color(accent, 0.55))
+func _draw_plates() -> void:
+	for pl in w.plates:
+		var col: Color = CH_COLS.get(pl.ch, BRASS)
+		var depress := (6.0 if pl.pressed else 0.0) * (-1.0 if pl.ceiling else 1.0)
+		var tint := col.lerp(Color.WHITE, 0.36) if pl.pressed else Color(0.88, 0.92, 0.96)
+		if pl.ceiling:
+			var bxf := _world_xf(); var z: float = game.cam_zoom
+			draw_set_transform(bxf + Vector2(pl.x, pl.y + 4.0 + depress) * z, PI, Vector2(z, z))
+			_prop_v7_sub(Rect2(1230, 572, 340, 86), Rect2(-pl.w * 0.5 - 8.0, -22.0, pl.w + 16.0, 26.0), tint)
+			draw_set_transform(bxf, 0.0, Vector2(z, z))
 		else:
-			var sx = 7.0 + game.wind_vis * 110.0
-			mx = fposmod(i * 279.62 + t * sx, 1600.0)
-			my = fposmod(i * 143.82 - t * 6.0, 820.0) + 10.0 * sin(t + i)
-			draw_circle(Vector2(mx, my), 1.4 + 0.8 * cos(t + i), Color(accent, 0.38))
+			_prop_v7_sub(Rect2(1230, 572, 340, 86), Rect2(pl.x - pl.w * 0.5 - 8.0, pl.y - 24.0 + depress, pl.w + 16.0, 26.0), tint)
+		draw_line(Vector2(pl.x - pl.w * 0.44, pl.y + (depress + 6.0 if pl.ceiling else -14.0 + depress)), Vector2(pl.x + pl.w * 0.44, pl.y + (depress + 6.0 if pl.ceiling else -14.0 + depress)), col, 2.6 if pl.pressed else 1.6)
+		if pl.pressed: _halo(Vector2(pl.x, pl.y + (8.0 if pl.ceiling else -10.0)), 72.0, col, 0.52)
+		if pl.min_mass >= 1.2: draw_rect(Rect2(pl.x - 20, pl.y - 22 + depress, 40, 4), Color(EMBER, 0.92))
 
-func _draw_rewind_tether() -> void:
-	var active_trail: Array = game.rewind_trail if (game.rewinding and not game.anchor_active) else (game.snap_coyote_trail if game.snap_coyote > 0.0 else [])
-	var snap_v: Vector2 = game.current_snap_candidate()
-	var charged := (snap_v != Vector2.ZERO)
+func _draw_levers() -> void:
+	for lv in w.levers:
+		var col: Color = CH_COLS.get(lv.ch, BRASS)
+		var bxf := _world_xf(); var z: float = game.cam_zoom
+		var pivot := Vector2(lv.x, lv.y - 16.0)
+		var ang := 0.58 if lv.on else -0.58
+		draw_set_transform(bxf + pivot * z, ang, Vector2(z, z))
+		_prop_v7_sub(Rect2(542, 840, 114, 286), Rect2(-16.0, -68.0, 32.0, 74.0), col.lerp(Color.WHITE, 0.42) if lv.on else Color(0.88, 0.90, 0.94))
+		draw_set_transform(bxf, 0.0, Vector2(z, z))
+		_prop_v7_sub(Rect2(74, 952, 252, 174), Rect2(lv.x - 26.0, lv.y - 34.0, 52.0, 36.0))
+		var tip := pivot + Vector2(sin(ang), -cos(ang)) * 50.0
+		_halo(tip, 48.0 if lv.on else 24.0, col, 0.65 if lv.on else 0.25)
 
-	if active_trail.size() >= 2:
-		var pts := PackedVector2Array(active_trail)
-		var col := GOLD_BRIGHT if charged else TEAL
-		draw_polyline(pts, Color(col, 0.75 if charged else 0.45), 6.5 if charged else 3.5, true)
-		draw_polyline(pts, Color(WHITE, 0.85), 2.2, true)
+func _draw_gates() -> void:
+	for gt in w.gates:
+		var col: Color = CH_COLS.get(gt.ch, BRASS)
+		var eff_h: float = gt.h * (1.0 - gt.open_t)
+		draw_rect(Rect2(gt.x - 3, gt.y - 3, gt.w + 6, gt.h + 3), Color(col, 0.20), false, 1.4)
+		if eff_h > 6.0:
+			var frac: float = clampf(eff_h / maxf(1.0, gt.h), 0.02, 1.0)
+			_prop_v7_sub(Rect2(916, 828, 168, 344.0 * frac), Rect2(gt.x - 2.0, gt.y, gt.w + 4.0, eff_h), Color(0.96, 0.98, 1.0))
+			draw_line(Vector2(gt.x + gt.w * 0.5, gt.y + 10.0), Vector2(gt.x + gt.w * 0.5, gt.y + maxf(10.0, eff_h - 10.0)), Color(col, 0.72), 2.8)
+			draw_rect(Rect2(gt.x, gt.y, gt.w, eff_h), Color(col, 0.45), false, 1.4)
 
-	# Glowing Golden Bullet-Time Launch Trajectory Arc (both DURING Shift and 0.38s AFTER Shift!)
-	if charged and (game.rewinding or game.snap_coyote > 0.0):
-		var p0: Vector2 = w.active().p - Vector2(0, 32)
-		_halo(p0, 76.0, GOLD, 0.58)
-		draw_arc(p0, 44.0 + sin(t * 14.0) * 3.0, 0.0, TAU, 48, Color(GOLD_BRIGHT, 0.9), 2.8, true)
-		for step_i in range(1, 13):
-			var dt_s = float(step_i) * 0.055
-			var pt = p0 + snap_v * dt_s + Vector2(0, 0.5 * w.gravity * dt_s * dt_s)
-			var alpha = (1.0 - float(step_i) / 13.5) * 0.92
-			draw_circle(pt, 5.4 * (1.0 - float(step_i) / 18.0), Color(GOLD_BRIGHT, alpha))
+func _draw_relic_gates() -> void:
+	for rg in w.relic_gates:
+		if not rg.ch.is_empty() and w.channel_active(rg.ch): continue
+		_halo(Vector2(rg.x + rg.w * 0.5, rg.y + rg.h * 0.5), maxf(rg.w, rg.h) * 0.55, TEAL, 0.20)
+		draw_rect(Rect2(rg.x, rg.y, rg.w, rg.h), Color(0.18, 0.92, 0.84, 0.10), true)
+		draw_rect(Rect2(rg.x, rg.y, rg.w, rg.h), Color(TEAL, 0.75), false, 1.8)
+		for k in range(1, 3):
+			var lx: float = rg.x + rg.w * (float(k) / 3.0)
+			draw_line(Vector2(lx, rg.y), Vector2(lx, rg.y + rg.h), Color(TEAL, 0.50), 1.6)
+		var scan_y: float = rg.y + fposmod(t * 84.0, rg.h)
+		draw_line(Vector2(rg.x, scan_y), Vector2(rg.x + rg.w, scan_y), Color(IVORY, 0.60), 1.6)
 
-	if not game.broken_tether.is_empty():
-		var age = t - game.broken_tether[0]
-		var d = clampf(age / 0.65, 0.0, 1.0)
-		var trail: Array = game.broken_tether[1]
-		for i in trail.size():
-			var pt: Vector2 = trail[i]
-			var drift = Vector2.from_angle(i * 1.9 + 0.5) * (95.0 * d) + Vector2(0, 120.0 * d * d)
-			draw_circle(pt + drift, (4.5 - d * 3.5), Color(GOLD_BRIGHT, (1.0 - d) * 0.9))
+func _draw_wind_zones() -> void:
+	for z in w.cfg.get("zones", []):
+		var rc: Rect2 = z["rect"] if z["rect"] is Rect2 else Rect2(float(z["rect"][0]), float(z["rect"][1]), float(z["rect"][2]), float(z["rect"][3]))
+		if w.cycle < int(z.get("min_cycle", 0)): continue
+		var is_gale: bool = (z.get("kind", "updraft") == "gale")
+		draw_rect(rc, Color(BRASS if is_gale else TEAL, 0.05))
+		for i in 6:
+			if is_gale:
+				var py: float = rc.position.y + rc.size.y * (float(i) + 0.5) / 6.0
+				var px: float = rc.position.x + fposmod(t * 420.0 + i * 95.0, rc.size.x)
+				draw_line(Vector2(px, py), Vector2(minf(rc.end.x, px + 68.0), py), Color(BRASS, 0.45), 2.0, true)
+			else:
+				var px: float = rc.position.x + rc.size.x * (float(i) + 0.5) / 6.0
+				var py: float = rc.end.y - fposmod(t * 240.0 + i * 75.0, rc.size.y)
+				draw_line(Vector2(px, py), Vector2(px, maxf(rc.position.y, py - 58.0)), Color(TEAL, 0.40), 2.0, true)
 
-func _draw_stasis_dome() -> void:
-	var c: Vector2 = game.anchor_player_p - Vector2(0, 38)
-	_halo(c, 136.0, GOLD, 0.50 + 0.08 * sin(t * 7.0))
-	draw_arc(c, 92.0 + sin(t * 5.0) * 3.0, 0.0, TAU, 64, Color(GOLD_BRIGHT, 0.90), 3.2, true)
-	draw_arc(c, 74.0, t * 1.8, t * 1.8 + PI * 1.4, 48, Color(WHITE, 0.72), 2.0, true)
-	draw_arc(c, 108.0, -t * 1.2, -t * 1.2 + PI * 1.1, 48, Color(GOLD, 0.45), 1.8, true)
+func _draw_wind_ribbons(env: String) -> void:
+	var mw: float = w.monsoon_wind_accel() if env == "MONSOON" else (300.0 if game.wind_vis > 1.2 else 0.0)
+	if absf(mw) > 10.0:
+		var dir: float = signf(mw)
+		for i in 14:
+			var py: float = fposmod(i * 119.0 + game.cam_pos.y, w.world_h)
+			var px: float = fposmod(i * 340.0 + dir * t * 480.0, w.world_w)
+			draw_line(Vector2(px, py), Vector2(px + dir * 95.0, py), Color(BRASS if dir > 0 else ICE, 0.25), 1.8, true)
+
+func _draw_tide_guides() -> void:
+	var w_arr: Array = w.cfg.get("water", [])
+	for idx in range(1, w_arr.size()):
+		var y := float(w_arr[idx])
+		if y >= w.world_h - 10.0: continue
+		var col = Color(TEAL, 0.42 if w.cycle >= idx else 0.16)
+		for seg in range(60, int(w.world_w) - 60, 48):
+			draw_line(Vector2(seg, y), Vector2(seg + 20, y), col, 1.5, true)
 
 func _draw_wind_machinery() -> void:
-	var spin_rate = 0.25 + game.wind_vis * 2.6
+	var z: float = game.cam_zoom; var bxf := _world_xf()
 	for pos in [Vector2(630, 560), Vector2(870, 520), Vector2(750, 320)]:
 		var sz = 170.0 if pos.y > 400.0 else 130.0
 		draw_line(pos, Vector2(pos.x, 760), Color("0e1d24b8"), 12.0, true)
-		draw_set_transform(pos, t * spin_rate * (1.0 if pos.x < 760.0 else -1.15))
-		_relic(4, Rect2(-sz * 0.5, -sz * 0.5, sz, sz), Color(0.92, 0.95, 0.94, 0.85))
-		draw_set_transform(Vector2.ZERO)
-
-func _draw_wind_ribbons() -> void:
-	var up_a = clampf(game.wind_vis, 0.0, 1.0)
-	for i in 12:
-		var x = 528.0 + i * 41.0
-		var phase = fposmod(t * 250.0 + i * 79.0, 385.0)
-		var y0 = 735.0 - phase
-		var y1 = y0 - 72.0
-		var fade = sin(clampf(phase / 385.0, 0.0, 1.0) * PI) * up_a
-		var pts := PackedVector2Array()
-		for k in 6:
-			var u = float(k) / 5.0
-			pts.append(Vector2(x + sin(t * 6.0 + i + u * 4.0) * 7.0, lerpf(y0, y1, u)))
-		draw_polyline(pts, Color(0.75, 1.0, 0.95, 0.44 * fade), 2.8, true)
-	var gale_a = clampf(game.wind_vis - 1.0, 0.0, 1.0)
-	if gale_a > 0.02:
-		for i in 9:
-			var y = 135.0 + i * 24.0
-			var phase = fposmod(t * 580.0 + i * 167.0, 1300.0)
-			var x0 = 260.0 + phase
-			var fade = sin(clampf(phase / 1300.0, 0.0, 1.0) * PI) * gale_a
-			var pts := PackedVector2Array()
-			for k in 6:
-				var u = float(k) / 5.0
-				pts.append(Vector2(x0 + u * 125.0, y + sin(t * 9.0 + i + u * 3.5) * 4.5))
-			draw_polyline(pts, Color(1.0, 0.90, 0.58, 0.56 * fade), 3.4, true)
-
-func _draw_tide_guides() -> void:
-	for lv in [[585.0, 1], [465.0, 2]]:
-		var y: float = lv[0]
-		var col = Color(TEAL, 0.58 if w.cycle >= lv[1] else 0.22)
-		for seg in range(410, 1085, 36):
-			draw_line(Vector2(seg, y), Vector2(seg + 18, y), col, 2.0, true)
-
-func _draw_cycle_dial(env: String) -> void:
-	var origin = Vector2(96, 62)
-	for i in 3:
-		var cx = origin.x + i * 44.0
-		var is_cur = (i == w.cycle)
-		var is_past = (i < w.cycle)
-		var r = 13.0 if is_cur else 9.0
-		var col = GOLD if is_cur else (Color(TEAL, 0.65) if is_past else Color(WHITE, 0.26))
-		if is_cur:
-			_halo(Vector2(cx, origin.y), 26.0, GOLD, 0.48)
-		draw_arc(Vector2(cx, origin.y), r, 0.0, TAU, 32, col, 2.6 if is_cur else 1.8, true)
-		if is_cur or is_past:
-			draw_circle(Vector2(cx, origin.y), r * 0.46, col)
-		if i < 2:
-			draw_line(Vector2(cx + r + 3.0, origin.y), Vector2(cx + 44.0 - 11.0, origin.y), Color(WHITE, 0.24), 1.6, true)
-	var gx = origin.x + 142.0
-	var gy = origin.y
-	if env == "TIDE":
-		var pts := PackedVector2Array()
-		for k in 9:
-			pts.append(Vector2(gx + k * 4.5, gy + sin(t * 3.0 + k * 0.9) * 4.0))
-		draw_polyline(pts, TEAL, 2.4, true)
-	elif env == "WIND":
-		for row in [-5.0, 3.0]:
-			draw_line(Vector2(gx, gy + row), Vector2(gx + 26.0, gy + row), Color(GOLD, 0.85), 2.2, true)
-		draw_arc(Vector2(gx + 26.0, gy - 8.0), 5.0, -PI * 0.5, PI * 0.6, 16, Color(GOLD, 0.85), 2.2, true)
-	elif env == "GRAVITY":
-		draw_arc(Vector2(gx + 14.0, gy), 9.0, 0.4, TAU - 0.8, 24, Color(0.88, 0.80, 1.0, 0.92), 2.5, true)
+		draw_set_transform(bxf + pos * z, t * (0.25 + game.wind_vis * 2.6) * (1.0 if pos.x < 760.0 else -1.15), Vector2(z, z))
+		_relic(4, Rect2(-sz * 0.5, -sz * 0.5, sz, sz), Color(0.92, 0.95, 0.94, 0.80))
+		draw_set_transform(bxf, 0.0, Vector2(z, z))
 
 func _rope(a: Vector2, b: Vector2, d: float) -> void:
 	draw_line(a, b, ROPE, d, true)
-	draw_line(a - Vector2(1, 1), b - Vector2(1, 1), Color("d9b875"), d * 0.30, true)
+	draw_line(a - Vector2(1, 1), b - Vector2(1, 1), Color("d9b875"), d * 0.28, true)
 
 func _rig() -> void:
-	_rope(Vector2(261, 84), Vector2(839, 84), 7.0)
+	var lx: float = float(w.pulley_cfg["lx"]); var rx: float = float(w.pulley_cfg["rx"]); var pw: float = float(w.pulley_cfg["w"])
+	var hy: float = 115.0; var z: float = game.cam_zoom; var bxf := _world_xf()
+	_rope(Vector2(lx + 31, hy - 31), Vector2(rx - 31, hy - 31), 7.0)
 	for i in 2:
-		var x = w.centre(i)
-		var y = w.surface(i, w.travel)
-		var hub = Vector2(261.0 if i == 0 else 839.0, 115.0)
-		_rope(Vector2(x, 115.0), Vector2(x, y - 83.0), 7.0)
+		var x: float = w.centre(i); var y: float = w.surface(i, w.travel); var hub := Vector2(x, hy)
+		_rope(Vector2(x, hy), Vector2(x, y - 83.0), 7.0)
 		draw_line(hub, Vector2(hub.x, -5.0), Color("11232b"), 15.0, true)
-		draw_line(hub + Vector2(4, 0), Vector2(hub.x + 4.0, -5.0), Color("3a5659"), 3.0, true)
-		draw_set_transform(hub, -w.travel / 31.0)
+		draw_set_transform(bxf + hub * z, -w.travel / 31.0, Vector2(z, z))
 		_part(Rect2(482, 26, 296, 296), Rect2(-38, -38, 76, 76))
-		draw_set_transform(Vector2.ZERO)
-		for q in [-1, 1]:
-			_rope(Vector2(x, y - 83.0), Vector2(x + q * 88.0, y + 5.0), 5.0)
-		draw_circle(Vector2(x, y - 83.0), 9.0, ROPE)
-		draw_circle(Vector2(x, y - 83.0), 5.0, Color("f3c170"))
-		if i == 1:
-			draw_rect(Rect2(x - 69, y + 22, 138, 28), Color("0d1e26"))
-			draw_rect(Rect2(x - 62, y + 30, 124, 15), Color("28434a"))
-		_part(Rect2(23, 443, 950, 151), Rect2(x - 108, y - 3, 216, 35))
-		var mass = w.right_load if i == 1 else w.left_load
-		if mass > 0.05:
-			draw_line(Vector2(x - 103, y + 1), Vector2(x + 103, y + 1), Color("ffcf60"), 5.0, true)
-			var pips = clampi(ceili(mass), 1, 5)
-			for k in pips:
-				draw_circle(Vector2(x + 15.0 * (k - (pips - 1) * 0.5), y + 17.0), 3.6, WHITE)
+		draw_set_transform(bxf, 0.0, Vector2(z, z))
+		for q in [-1, 1]: _rope(Vector2(x, y - 83.0), Vector2(x + q * (pw * 0.41), y + 5.0), 5.0)
+		draw_circle(Vector2(x, y - 83.0), 9.0, ROPE); draw_circle(Vector2(x, y - 83.0), 5.0, Color("f3c170"))
+		_part(Rect2(23, 443, 950, 151), Rect2(x - pw * 0.5, y - 3, pw, 35))
 
 func _bell_at(bell_pos: Vector2, is_win: bool, mode: String) -> void:
 	var age = t - game.struck
-	var theta = 0.49 * sin(age * 10.0) * exp(-age) if is_win else 0.025 * sin(t * 1.3 + game.wind_vis * 2.0) * (1.0 + game.wind_vis * 1.4)
-	var glow_col = Color("ffbc4c") if mode == "RESCUE" else Color("ffe28a")
-	_halo(bell_pos, 188.0, glow_col, 0.78)
+	var theta = 0.49 * sin(age * 10.0) * exp(-age) if is_win else 0.025 * sin(t * 1.3 + game.wind_vis * 2.0)
+	_halo(bell_pos, 220.0, Color("ffbc58") if mode == "RESCUE" else Color("ffe28a"), 0.66)
 	var at = bell_pos - Vector2(0, 99)
-	_rope(Vector2(at.x, -20.0), at + Vector2(0, 18), 9.0)
-	draw_set_transform(at, theta)
+	_rope(Vector2(at.x, -40.0), at + Vector2(0, 18), 9.0)
+	var bxf: Vector2 = _world_xf() if game.mode == "PLAY" else (game.editor.canvas_rect().position - game.editor.cam_pos * game.editor.zoom if game.mode == "EDITOR" else Vector2.ZERO)
+	var z: float = game.cam_zoom if game.mode == "PLAY" else (game.editor.zoom if game.mode == "EDITOR" else 1.0)
+	draw_set_transform(bxf + at * z, theta, Vector2(z, z))
 	draw_line(Vector2(0, 86), Vector2(0, 140), Color("653916"), 7.0)
-	draw_circle(Vector2(0, 139), 12.0, Color("914424"))
-	draw_circle(Vector2(2, 137), 9.0, Color("ffc457"))
+	draw_circle(Vector2(0, 139), 12.0, Color("914424")); draw_circle(Vector2(2, 137), 9.0, Color("ffc457"))
 	_part(Rect2(43, 11, 364, 358), Rect2(-62, 5, 124, 122), Color(1.15, 1.03, 0.85))
-	if mode == "RESCUE":
-		_relic(3, Rect2(-22, 54, 44, 44), Color(1.1, 1.05, 0.92))
-	draw_set_transform(Vector2.ZERO)
+	if mode == "RESCUE": _relic(3, Rect2(-22, 54, 44, 44), Color(1.1, 1.05, 0.92))
+	draw_set_transform(bxf, 0.0, Vector2(z, z))
 	if is_win:
 		for i in 3:
 			var k = age - i * 0.33
-			if k >= 0.0 and k < 2.6:
-				draw_arc(bell_pos, 65.0 + 432.0 * k, 0.0, TAU, 160, Color(WHITE, 0.85 - k * 0.32), maxf(1.0, 6.0 - k * 1.6), true)
-
-func _draw_prop(idx: int) -> void:
-	var pr = w.props[idx]
-	if pr.dead:
-		return
-	var center = pr.p - Vector2(0, pr.h * 0.5)
-	var sq = pr.squash
-	var bob = sin(t * 3.8 + idx * 1.7) * 2.5 if pr.foot == w.WATER_SURF else 0.0
-	var shudder = Vector2(sin(t * 48.0) * 2.5, cos(t * 37.0) * 2.0) if pr.strained else Vector2.ZERO
-	var sc = Vector2(1.0 + sq * 0.18, 1.0 - sq * 0.16)
-	if pr.kind == "stillstone":
-		_halo(center, 82.0, GOLD, 0.48 + 0.10 * sin(t * 2.6))
-		if t - game.reset_time < 1.1 and game.attempts.size() > 0:
-			var ak = 1.0 - (t - game.reset_time) / 1.1
-			draw_arc(center, 36.0 + (1.0 - ak) * 44.0, 0.0, TAU, 48, Color(GOLD, ak * 0.85), 3.0, true)
-	elif pr.kind == "orb":
-		_halo(center, 78.0, TEAL, 0.52 + 0.12 * sin(t * 4.2))
-	elif pr.kind == "drift":
-		_halo(center, 88.0, Color("a4ffe8"), 0.55 + 0.10 * sin(t * 3.4))
-		if pr.strained:
-			for b_i in 4:
-				var bp = fposmod(t * 90.0 + b_i * 34.0, 125.0)
-				var bx = center.x + sin(t * 5.0 + b_i * 2.1) * 18.0
-				draw_arc(Vector2(bx, center.y - 20.0 - bp), 4.5, 0.0, TAU, 16, Color(0.85, 1.0, 0.98, 0.7 * (1.0 - bp / 125.0)), 1.6, true)
-	else:
-		_halo(center, 62.0, Color("ffbe68"), 0.24)
-
-	draw_set_transform(center + Vector2(0, bob) + shudder, pr.angle, sc)
-	match pr.kind:
-		"stillstone": _relic(0, Rect2(-55, -55, 110, 110))
-		"orb": _relic(1, Rect2(-49, -49, 98, 98))
-		"drift": _relic(2, Rect2(-60, -56, 120, 112))
-		_: _part(Rect2(842, 43, 308, 293), Rect2(-34, -33, 68, 66))
-	draw_set_transform(Vector2.ZERO)
+			if k > 0.0 and k < 1.65:
+				draw_arc(bell_pos, 72.0 + 360.0 * k, 0.0, TAU, 96, Color(1, 0.90, 0.65, 0.65 * (1.0 - k / 1.65)), 4.0 * (1.0 - k / 1.65) + 1.0, true)
 
 func _draw_divergence_ghosts() -> void:
-	for i in w.people.size() - 1:
-		var a = w.people[i]
-		if not a.diverged or not a.spawned:
-			continue
-		var dt_ticks = w.tick - a.diverge_tick
-		if dt_ticks < 0 or dt_ticks > 160:
-			continue
-		var k = 1.0 - float(dt_ticks) / 160.0
-		var gp: Vector2 = a.ghost_p + Vector2(0, (1.0 - k) * 34.0)
-		for s_i in 8:
-			var u = float(s_i) / 7.0
-			draw_circle(gp.lerp(a.p - Vector2(0, 34), u), 2.6 * k, Color(GOLD, 0.65 * k))
-		draw_circle(gp - Vector2(0, 44), 19.0, Color(TEAL, 0.25 * k))
-		draw_circle(gp - Vector2(0, 20), 15.0, Color(TEAL, 0.20 * k))
+	for a in w.people:
+		if not a.diverged: continue
+		var age = float(w.tick - a.diverge_tick) / 120.0
+		if age > 2.6: continue
+		var alpha = clampf(1.0 - age / 2.6, 0.0, 1.0) * 0.50
+		_halo(a.ghost_p - Vector2(0, 32), 48.0, TEAL, alpha)
+		draw_arc(a.ghost_p - Vector2(0, 32), 24.0 + age * 28.0, 0.0, TAU, 32, Color(IVORY, alpha * 0.6), 1.4, true)
+
+func _draw_prop(p_idx: int) -> void:
+	var pr = w.props[p_idx]
+	if pr.dead: return
+	var z: float = game.cam_zoom; var bxf := _world_xf()
+	var base = pr.p + Vector2(0, -pr.h * 0.5)
+	var squ = Vector2(1.0 + 0.16 * pr.squash, 1.0 - 0.16 * pr.squash) * z
+	if w.is_phase_buoyant() and pr.mass < 0.50 and pr.kind != "hover":
+		_halo(base, 86.0, TEAL, 0.45 + 0.12 * sin(t * 7.0))
+	if pr.kind == "stillstone":
+		_halo(base, 92.0, BRASS, 0.34 + 0.08 * sin(t * 2.5))
+		draw_set_transform(bxf + base * z, pr.angle, squ); _relic(0, Rect2(-55, -55, 110, 110))
+	elif pr.kind == "orb":
+		_halo(base, 80.0, Color("ff7652"), 0.38 + 0.08 * sin(t * 4.5))
+		draw_set_transform(bxf + base * z, pr.angle, squ); _relic(1, Rect2(-49, -49, 98, 98))
+	elif pr.kind == "drift":
+		_halo(base, 82.0, TEAL, 0.34 + 0.08 * sin(t * 3.0))
+		draw_set_transform(bxf + base * z, pr.angle, squ); _relic(2, Rect2(-60, -56, 120, 112))
+	elif pr.kind == "hover":
+		_halo(base, 92.0 if pr.hover_locked else 68.0, TEAL, (0.68 if pr.hover_locked else 0.30) + 0.08 * sin(t * 6.0))
+		draw_set_transform(bxf + base * z, pr.angle, squ); _relic_v2(0, Rect2(-42, -42, 84, 84))
+		if pr.hover_locked: draw_arc(Vector2.ZERO, 40.0 + sin(t * 7.0) * 2.5, 0.0, TAU, 36, Color(TEAL, 0.72), 1.8, true)
+	elif pr.kind == "anvil":
+		draw_set_transform(bxf + base * z, pr.angle, squ); _relic_v2(1, Rect2(-45, -45, 90, 90))
+	else:
+		draw_set_transform(bxf + base * z, pr.angle, squ); _part(Rect2(842, 43, 308, 293), Rect2(-34, -33, 68, 66))
+	draw_set_transform(bxf, 0.0, Vector2(z, z))
 
 func _doll(i: int) -> void:
 	var a = w.people[i]
-	if a.dead or not a.spawned:
-		return
-	var past = i < w.people.size() - 1
-	var air = a.foot == w.FREE
-	var pace = minf(1.0, absf(a.v.x) / 340.0) if not air else 0.0
-	var step = sin(a.walk) * pace
-	var jump = clampf(-a.v.y / 720.0, -1.0, 1.0) if air else 0.0
-	var heavy_carry = (a.carry_kind == 0 and w.props[a.carry_id].kind == "stillstone")
-	var crouch_sq = 0.26 if a.crouch else (0.11 if heavy_carry else 0.0)
-	var stretch = 1.0 - a.squash * 0.20 - crouch_sq + absf(jump) * 0.072 + 0.018 * sin(t * 3.0 + i) - absf(step) * 0.05
-	var lean = clampf(a.v.x * 0.00038, -0.15, 0.15) if a.carried_by < 0 else sin(t * 16.0) * 0.12
-
-	# Chiaroscuro character rim & torch halo so hero pops crisply against dark stone!
-	if past:
-		_halo(a.p - Vector2(0, 39), 96.0, Color("54ffee"), 0.62)
-	else:
-		_halo(a.p - Vector2(0, 38), 108.0, Color("ffb866"), 0.34)
-	if a.has_lantern:
-		_halo(a.p - Vector2(0, 44), 175.0, Color("ffc452"), 0.85 + 0.14 * sin(t * 4.5))
-	if a.snap_flash > 0.05:
-		_halo(a.p - Vector2(0, 36), 105.0 * a.snap_flash, GOLD_BRIGHT, 0.82 * a.snap_flash)
-	if not air and a.carried_by < 0:
-		draw_set_transform(a.p, 0.0, Vector2(1.0, 0.17))
-		draw_circle(Vector2.ZERO, 30.0 if heavy_carry else 28.0, Color("00081096"))
-
-	var sz = Vector2(a.face / stretch, stretch)
-	draw_set_transform(a.p, lean, sz)
-	var l = 45.0 + absf(a.v.x) * 0.08 + a.snap_flash * 22.0
-	var flap = clampf(sin(t * 7.0 + a.p.x * 0.016) * 5.0 + jump * 9.0 + game.wind_vis * 4.0, -11.0, 12.0)
-	var scarf = Color("6ff9e4") if past else Color("da3418")
-	draw_colored_polygon(PackedVector2Array([
-		Vector2(-10, -39), Vector2(-25, -36 + flap * 0.35),
-		Vector2(-l, -39 + flap), Vector2(-l + 6, -32 + flap),
-		Vector2(-l - 3, -27 + flap), Vector2(-25, -26 + flap * 0.35), Vector2(-9, -30)
-	]), scarf)
-
-	var kick = sin(t * 18.0 + i) * 10.0 if a.carried_by >= 0 else 0.0
-	for q in [-1, 1]:
-		var dx = q * (14.0 if air else 9.0 + step * 12.0) + q * kick * 0.5
-		var dy = -4.0 + q * 5.0 * jump + q * kick * 0.4 if air else -4.0 - maxf(0.0, q * step) * 8.0
-		_part(Rect2(1625, 750, 147, 270), Rect2(dx - 6, dy - 21, 14, 26), Color.WHITE, past)
-	_part(Rect2(1235, 444, 288, 260), Rect2(-23, -43, 46, 35), Color.WHITE, past)
-	var shoulder = Vector2(11, -32)
+	if a.dead or not a.spawned: return
+	var past = (i < w.people.size() - 1)
+	var z: float = game.cam_zoom; var bxf := _world_xf()
+	if past: _halo(a.p - Vector2(0, 34), 92.0, TEAL if not a.has_lantern else BRASS, 0.42 + 0.08 * sin(t * 3.0))
+	elif a.snap_flash > 0.05: _halo(a.p - Vector2(0, 34), 112.0, BRASS_BRIGHT, 0.62 * a.snap_flash)
+	if a.has_lantern: _halo(a.p - Vector2(-a.face * 24, 34), 210.0, Color("ffbc54"), 0.65 + 0.10 * sin(t * 5.0))
+	if a.foot != w.FREE:
+		draw_set_transform(bxf + a.p * z, 0.0, Vector2(z, 0.18 * z))
+		draw_circle(Vector2.ZERO, 26.0, Color("000e1780"))
+		draw_set_transform(bxf, 0.0, Vector2(z, z))
+	var crouch_k = 0.72 if a.crouch else 1.0
+	var stretch = (1.0 - 0.19 * a.squash + (0.08 if a.v.y < -150.0 else 0.0)) * crouch_k
+	var sx = (1.0 + 0.21 * a.squash - (0.06 if a.v.y < -150.0 else 0.0)) * (1.16 if a.crouch else 1.0)
+	var jump = float(a.foot == w.FREE)
+	var step = sin(a.walk) * clampf(absf(a.v.x) / 260.0, 0.0, 1.0) * (1.0 - jump)
+	var lean = 0.08 * a.face * clampf(absf(a.v.x) / 360.0, 0.0, 1.0)
+	var sz = Vector2(a.face * sx, stretch) * z
+	draw_set_transform(bxf + a.p * z, lean, sz)
+	var scarf = Color("4ce0d6") if past else Color("dc361c")
+	var flap = clampf(sin(t * 7.0 + i * 2.1) * (0.07 + absf(a.v.x) * 0.00025) + game.wind_vis * 0.08, -0.22, 0.22)
+	draw_set_transform(bxf + (a.p + Vector2(-9.0 * a.face, -36.0) * Vector2(sx, stretch)) * z, lean + flap * a.face, Vector2(a.face, 1.0) * z)
+	_prop_v7_sub(Rect2(1250, 944, 292, 124), Rect2(-42.0, -10.0, 44.0, 20.0), scarf)
+	draw_set_transform(bxf + a.p * z, lean, sz)
+	for q in [-1, 1]: _part(Rect2(1625, 750, 147, 270), Rect2(q * 7 - 6 + q * step * 11, -25 - absf(step) * 3, 14, 26), Color.WHITE, past)
+	_part(Rect2(1235, 444, 288, 260), Rect2(-23, -43 + absf(step) * 2.5, 46, 35), Color.WHITE, past)
 	if a.carry_kind >= 0:
 		for q in [-1, 1]:
 			draw_line(Vector2(q * 12, -29), Vector2(q * 23, -72), scarf, 9.0, true)
 			draw_circle(Vector2(q * 24, -71), 5.0, Color("112432"))
 	else:
-		_part(Rect2(1610, 449, 115, 254), Rect2(shoulder.x - 5 - step * 7, shoulder.y + 3 * step, 12, 25), Color.WHITE, past)
-
+		_part(Rect2(1610, 449, 115, 254), Rect2(2 - step * 7, -33 + 3 * step, 12, 25), Color.WHITE, past)
 	var head = a.p + Vector2(sin(lean) * 52.0, -53.0 * stretch)
-	draw_set_transform(head, lean + a.v.x * 0.00028 - a.face * 0.06 * jump, sz)
+	draw_set_transform(bxf + head * z, lean + a.v.x * 0.00028 - a.face * 0.06 * jump, sz)
 	_part(Rect2(1236, 12, 370, 370), Rect2(-29, -31, 58, 58), Color.WHITE, past)
-	var surprised = (a.carried_by >= 0 or a.snap_flash > 0.15 or a.v.length() > 860.0)
-	var blink = (fposmod(t + i * 1.7, 3.8) > 3.68) and not surprised
-	if surprised:
-		draw_circle(Vector2(5, -2), 4.2, WHITE)
-		draw_circle(Vector2(14, -2), 4.2, WHITE)
-	elif blink:
+	if a.carried_by >= 0 or a.snap_flash > 0.15 or a.v.length() > 860.0:
+		draw_circle(Vector2(5, -2), 4.2, IVORY); draw_circle(Vector2(14, -2), 4.2, IVORY)
+	elif fposmod(t + i * 1.7, 3.8) > 3.68:
 		draw_rect(Rect2(1, -5, 17, 6), Color("0e1921"))
-	draw_set_transform(Vector2.ZERO)
-
+	draw_set_transform(bxf, 0.0, Vector2(z, z))
 	if a.has_lantern:
-		var lpos = a.p + Vector2(a.face * 30.0, -50.0 + sin(t * 5.0) * 5.0)
-		_relic(3, Rect2(lpos.x - 28, lpos.y - 30, 56, 60), Color(1.15, 1.08, 0.95))
+		_relic(3, Rect2(a.p.x + a.face * 30.0 - 28, a.p.y - 80.0 + sin(t * 5.0) * 5.0, 56, 60), Color(1.15, 1.08, 0.95))
+
+func _draw_editor_scene() -> void:
+	var ed = game.editor
+	var cfg: Dictionary = ed.cfg
+	var ws: Vector2 = ed.world_size()
+	var th: Dictionary = THEMES[clampi(int(cfg.get("theme", 6)), 0, THEMES.size() - 1)]
+	_draw_scrolling_backdrop(int(cfg.get("backdrop", 0)), th["bg_tint"], ed.cam_pos.x, ed.cam_pos.y)
+	draw_rect(Rect2(0, 0, 1600, 900), th["haze"])
+	var cr: Rect2 = ed.canvas_rect()
+	draw_set_transform(cr.position - ed.cam_pos * ed.zoom, 0.0, Vector2(ed.zoom, ed.zoom))
+	draw_rect(Rect2(0, 0, ws.x, ws.y), Color(BRASS, 0.30), false, 2.5 / ed.zoom)
+	if ed.show_grid:
+		var gx := 0.0
+		while gx <= ws.x: draw_line(Vector2(gx, 0), Vector2(gx, ws.y), Color(1, 1, 1, 0.045), 1.0 / ed.zoom); gx += 40.0
+		var gy := 0.0
+		while gy <= ws.y: draw_line(Vector2(0, gy), Vector2(ws.x, gy), Color(1, 1, 1, 0.045), 1.0 / ed.zoom); gy += 40.0
+	var wa: Array = cfg.get("water", [ws.y + 40.0, ws.y + 40.0, ws.y + 40.0])
+	if float(wa[0]) < ws.y + 10.0:
+		draw_rect(Rect2(0, float(wa[0]), ws.x, maxf(20.0, ws.y - float(wa[0]))), Color(0.10, 0.62, 0.68, 0.20))
+		draw_line(Vector2(0, float(wa[0])), Vector2(ws.x, float(wa[0])), TEAL, 2.2 / ed.zoom)
+	_draw_decors(cfg.get("decors", []))
+	_draw_circuit_wires()
+	_draw_monolithic_ledges(cfg.get("ledges", []), th["accent"])
+	for c in cfg.get("crumbles", []): _prop_v7_sub(Rect2(438, 546, 322, 106), Rect2(c["x1"] - 3, c["y"] - 2, c["x2"] - c["x1"] + 6, c.get("h", 28.0) + 4))
+	for hz in cfg.get("hazards", []): _prop_v7_sub(Rect2(40, 482, 320, 256), Rect2(hz["x"] - 2, hz["y"] - 24, hz["w"] + 4, hz.get("h", 30.0) + 26))
+	for bp in cfg.get("bounce_pads", []): _prop_v7_sub(Rect2(852, 558, 294, 144), Rect2(bp["x"] - 40, bp["y"] - 36, 80, 38))
+	for pl in cfg.get("plates", []): _prop_v7_sub(Rect2(1230, 572, 340, 86), Rect2(pl["x"] - pl["w"] * 0.5 - 8, pl["y"] - 24, pl["w"] + 16, 26), CH_COLS.get(pl.get("ch", "A"), BRASS).lerp(Color.WHITE, 0.36))
+	for lv in cfg.get("levers", []):
+		_prop_v7_sub(Rect2(542, 840, 114, 286), Rect2(lv["x"] - 16, lv["y"] - 68, 32, 74), CH_COLS.get(lv.get("ch", "A"), BRASS).lerp(Color.WHITE, 0.36))
+		_prop_v7_sub(Rect2(74, 952, 252, 174), Rect2(lv["x"] - 26, lv["y"] - 34, 52, 36))
+	for gt in cfg.get("gates", []):
+		_prop_v7_sub(Rect2(916, 828, 168, 344), Rect2(gt["x"] - 2, gt["y"], gt["w"] + 4, gt["h"]))
+		draw_rect(Rect2(gt["x"], gt["y"], gt["w"], gt["h"]), Color(CH_COLS.get(gt.get("ch", "A"), BRASS), 0.55), false, 2.0)
+	for rg in cfg.get("relic_gates", []):
+		draw_rect(Rect2(rg["x"], rg["y"], rg["w"], rg["h"]), Color(0.18, 0.92, 0.84, 0.22))
+		draw_rect(Rect2(rg["x"], rg["y"], rg["w"], rg["h"]), TEAL, false, 2.0)
+	for z in cfg.get("zones", []): draw_rect(z["rect"], Color(BRASS if z.get("kind") == "gale" else TEAL, 0.14))
+	var sp: Vector2 = cfg["spawn"]
+	_halo(sp - Vector2(0, 34), 84.0, TEAL, 0.38)
+	_part(Rect2(1235, 444, 288, 260), Rect2(sp.x - 22, sp.y - 43, 44, 34))
+	_part(Rect2(1236, 12, 370, 370), Rect2(sp.x - 27, sp.y - 82, 54, 54))
+	_bell_at(cfg["bell"], false, str(cfg.get("bell_mode", "ANY")))
+	for pr in cfg.get("props", []):
+		var p: Vector2 = pr["p"] - Vector2(0, 32)
+		match pr["kind"]:
+			"stillstone": _relic(0, Rect2(p.x - 55, p.y - 55, 110, 110))
+			"orb": _relic(1, Rect2(p.x - 49, p.y - 49, 98, 98))
+			"drift": _relic(2, Rect2(p.x - 60, p.y - 56, 120, 112))
+			"hover": _relic_v2(0, Rect2(p.x - 40, p.y - 40, 80, 80))
+			"anvil": _relic_v2(1, Rect2(p.x - 42, p.y - 42, 84, 84))
+			_: _part(Rect2(842, 43, 308, 293), Rect2(p.x - 34, p.y - 33, 68, 66))
+	if not ed.selected.is_empty(): draw_arc(ed._selected_anchor(), 26.0 / ed.zoom, 0.0, TAU, 32, BRASS_BRIGHT, 2.4 / ed.zoom, true)
+	if ed.dragging_rect:
+		var r: Rect2 = ed.preview_drag_rect()
+		draw_rect(r, Color(BRASS, 0.22), true)
+		draw_rect(r, BRASS_BRIGHT, false, 2.2 / ed.zoom)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+func _draw_ambient_motes(env: String, accent: Color) -> void:
+	for i in 48:
+		var mx: float = fposmod(i * 279.62 + t * (7.0 + game.wind_vis * 110.0) - game.cam_pos.x * 0.35, 1600.0)
+		var my: float = fposmod(i * 143.82 - t * (32.0 if env == "GRAVITY" else 6.0), 860.0) + 10.0 * sin(t + i)
+		draw_circle(Vector2(mx, my), 1.3 + 0.7 * cos(t + i), Color(accent, 0.36))
+
+func _draw_rewind_tether() -> void:
+	var active_trail: Array = game.rewind_trail if (game.rewinding and not game.anchor_active) else (game.snap_coyote_trail if game.snap_coyote > 0.0 else [])
+	var snap_v: Vector2 = game.current_snap_candidate()
+	var charged := (snap_v != Vector2.ZERO)
+	if active_trail.size() >= 2:
+		draw_polyline(PackedVector2Array(active_trail), Color(BRASS_BRIGHT if charged else TEAL, 0.75 if charged else 0.42), 5.0 if charged else 2.8, true)
+	if charged and (game.rewinding or game.snap_coyote > 0.0):
+		var p0: Vector2 = w.active().p - Vector2(0, 32)
+		_halo(p0, 96.0, BRASS, 0.50)
+		for step_i in range(1, 13):
+			var dt_s = float(step_i) * 0.055
+			draw_circle(p0 + snap_v * dt_s + Vector2(0, 0.5 * w.gravity * dt_s * dt_s), 4.6 * (1.0 - float(step_i) / 18.0), Color(BRASS_BRIGHT, (1.0 - float(step_i) / 13.5) * 0.85))
+	if not game.broken_tether.is_empty():
+		var d = clampf((t - game.broken_tether[0]) / 0.65, 0.0, 1.0)
+		for i in game.broken_tether[1].size():
+			draw_circle(game.broken_tether[1][i] + Vector2.from_angle(i * 1.9 + 0.5) * (95.0 * d), 4.0 - d * 3.0, Color(BRASS_BRIGHT, (1.0 - d) * 0.85))
+
+func _draw_stasis_dome() -> void:
+	var c: Vector2 = game.anchor_player_p - Vector2(0, 38)
+	_halo(c, 165.0, BRASS, 0.48 + 0.08 * sin(t * 7.0))
+	draw_arc(c, 92.0 + sin(t * 5.0) * 3.0, 0.0, TAU, 64, Color(BRASS_BRIGHT, 0.78), 2.2, true)
 
 func _draw_splashes() -> void:
 	for s in game.splash:
-		var age = t - s[0]
-		var kind: String = s[1]
-		var pos: Vector2 = s[2]
-		if kind == "snap":
-			var d = age / 0.58
+		var age = t - s[0]; var kind: String = s[1]; var pos: Vector2 = s[2]
+		if kind in ["snap", "split", "resonance", "diverge", "bounce", "bounce_pad", "hover_lock", "bump", "spike_hit", "anvil_drop"]:
+			var d = age / (0.65 if kind in ["snap", "split", "resonance", "diverge"] else 0.42)
 			if d >= 0.0 and d < 1.0:
-				draw_arc(pos, 18.0 + 165.0 * d, 0.0, TAU, 64, Color(GOLD_BRIGHT, 0.96 * (1.0 - d)), 7.0 * (1.0 - d) + 1.0, true)
-				draw_arc(pos, 10.0 + 105.0 * d, 0.0, TAU, 48, Color(TEAL, 0.9 * (1.0 - d)), 4.0 * (1.0 - d), true)
+				var col = EMBER if kind == "spike_hit" else (TEAL if kind in ["hover_lock", "diverge", "split"] else BRASS_BRIGHT)
+				draw_arc(pos, 16.0 + (165.0 if kind in ["snap", "resonance", "anvil_drop"] else 105.0) * d, 0.0, TAU, 48, Color(col, 0.88 * (1.0 - d)), 4.0 * (1.0 - d) + 1.0, true)
 			continue
-		if kind == "split":
-			var d = age / 0.68
-			if d >= 0.0 and d < 1.0:
-				draw_arc(pos - Vector2(18.0 * d, 0), 14.0 + 86.0 * d, 0.0, TAU, 48, Color(TEAL, 0.9 * (1.0 - d)), 4.0 * (1.0 - d), true)
-				draw_arc(pos + Vector2(18.0 * d, 0), 14.0 + 86.0 * d, 0.0, TAU, 48, Color(GOLD, 0.9 * (1.0 - d)), 4.0 * (1.0 - d), true)
-			continue
-		if kind == "resonance":
-			var d = age / 0.72
-			if d >= 0.0 and d < 1.0:
-				draw_arc(pos, 22.0 + 185.0 * d, 0.0, TAU, 64, Color(GOLD, 0.95 * (1.0 - d)), 6.0 * (1.0 - d) + 1.0, true)
-				draw_arc(pos, 10.0 + 115.0 * d, 0.0, TAU, 48, Color(WHITE, 0.85 * (1.0 - d)), 3.0 * (1.0 - d), true)
-			continue
-		if kind in ["diverge", "bounce", "bump"]:
-			var dur_r = 0.85 if kind == "diverge" else (0.45 if kind == "bounce" else 0.35)
-			var d = age / dur_r
-			if d >= 0.0 and d < 1.0:
-				var rad = 140.0 if kind == "diverge" else (95.0 if kind == "bounce" else 68.0)
-				draw_arc(pos, 14.0 + rad * d, 0.0, TAU, 48, Color(TEAL if kind != "bump" else WHITE, 0.9 * (1.0 - d)), 4.5 * (1.0 - d), true)
-			continue
-		if kind == "skid":
-			var d = age / 0.28
-			if d >= 0.0 and d < 1.0:
-				for i in 5:
-					draw_circle(pos + Vector2((i - 2) * 8.0 * d, -14.0 * d - float(i % 2) * 5.0), 3.2 - d * 2.5, Color(WHITE, 0.50 * (1.0 - d)))
-			continue
-		var is_win = (kind == "bell")
-		var is_sea = (kind == "water")
-		var dur = 1.6 if is_win else (0.65 if is_sea else 0.30)
-		var d = age / dur
-		if d < 0.0 or d >= 1.0:
-			continue
-		for i in (54 if is_win else (24 if is_sea else 10)):
+		var d = age / (1.6 if kind == "bell" else 0.45)
+		if d < 0.0 or d >= 1.0: continue
+		for i in (44 if kind == "bell" else 12):
 			var v = Vector2.from_angle(i * 2.4) * (57.0 + float((i * 103) % 187))
-			if not is_win:
-				v.y = -absf(v.y)
-			if is_sea:
-				v *= 1.65
-			var at = pos + age * v + Vector2(0, age * age * (140.0 if is_win else 410.0))
-			var col = Color("9dffe7") if is_sea else (GOLD if kind in ["stone", "throw_self"] else WHITE)
-			draw_circle(at, (3.0 + float(i % 4)) * (1.0 - d), Color(col, 1.0 - d * 0.85))
+			if kind != "bell": v.y = -absf(v.y)
+			draw_circle(pos + age * v + Vector2(0, age * age * 280.0), (2.8 + float(i % 4)) * (1.0 - d), Color(TEAL if kind == "water" else IVORY, 1.0 - d * 0.85))
 
 # ==============================================================================
-# PRESTIGIOUS DARK-GLASS UI & CONTEXTUAL IN-GAME TUTORIAL OVERLAYS
+# TRUE BORDERLESS UI & WHISPER-QUIET ONE-TIME WORLD KEY GLYPHS
 # ==============================================================================
 
-func _txt(x: float, y: float, s: String, sz := 24, col := WHITE, align := HORIZONTAL_ALIGNMENT_CENTER, width := 1400.0) -> void:
+func _txt(x: float, y: float, s: String, sz := 22, col := IVORY, align := HORIZONTAL_ALIGNMENT_CENTER, width := 1400.0) -> void:
 	var pos = Vector2(x - width * 0.5, y) if align == HORIZONTAL_ALIGNMENT_CENTER else Vector2(x, y)
-	hud.draw_string_outline(game.korean, pos, s, align, width, sz, 6, Color(0.02, 0.04, 0.06, 0.82 * col.a))
+	hud.draw_string_outline(game.korean, pos, s, align, width, sz, 3, Color(0.015, 0.024, 0.036, 0.80 * col.a))
 	hud.draw_string(game.korean, pos, s, align, width, sz, col)
 
-func _panel(r: Rect2, border_col := PANEL_BORDER, fill_col := PANEL_BG) -> void:
-	hud.draw_rect(r, fill_col, true)
-	hud.draw_rect(r, border_col, false, 1.8)
-	# Subtle corner gold ticks
-	var c := Color(GOLD, border_col.a * 1.4)
-	for corner in [
-		[r.position, Vector2(12, 0), Vector2(0, 12)],
-		[Vector2(r.end.x, r.position.y), Vector2(-12, 0), Vector2(0, 12)],
-		[Vector2(r.position.x, r.end.y), Vector2(12, 0), Vector2(0, -12)],
-		[r.end, Vector2(-12, 0), Vector2(0, -12)],
-	]:
-		hud.draw_line(corner[0], corner[0] + corner[1], c, 2.2)
-		hud.draw_line(corner[0], corner[0] + corner[2], c, 2.2)
+func _diamond(c: Vector2, r: float, col: Color, filled := true) -> void:
+	var pts := PackedVector2Array([c + Vector2(0, -r), c + Vector2(r, 0), c + Vector2(0, r), c + Vector2(-r, 0)])
+	if filled: hud.draw_colored_polygon(pts, col)
+	else: hud.draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), col, 1.3, true)
 
-func _btn(id: String, r: Rect2, label: String, selected := false, locked := false, accent := false) -> void:
+func _editorial_item(id: String, x: float, y: float, label: String, selected := false, sz := 24) -> void:
+	var r := Rect2(x - 16, y - sz - 8, 340, sz + 22)
 	game.ui_buttons.append({"id": id, "rect": r})
-	var hovered := r.has_point(game.mouse_vp) and not locked
-	var bg := Color(0.04, 0.05, 0.07, 0.65) if locked else (BTN_HOVER if (hovered or selected) else BTN_BG)
-	if accent and not locked:
-		bg = Color(0.22, 0.16, 0.07, 0.95) if (hovered or selected) else Color(0.15, 0.11, 0.05, 0.90)
-	var bcol := Color(MUTED, 0.22) if locked else (GOLD_BRIGHT if (hovered or selected or accent) else PANEL_BORDER)
-	hud.draw_rect(r, bg, true)
-	hud.draw_rect(r, bcol, false, 2.2 if (hovered or selected) else 1.4)
-	var tcol := Color(MUTED, 0.45) if locked else (GOLD_BRIGHT if (hovered or selected or accent) else WHITE)
-	_txt(r.get_center().x, r.get_center().y + 8.0, label, 22, tcol)
+	var active: bool = selected or r.has_point(game.mouse_vp)
+	if active:
+		hud.draw_line(Vector2(x - 24, y - sz * 0.3), Vector2(x - 6, y - sz * 0.3), BRASS_BRIGHT, 1.5, true)
+		_diamond(Vector2(x - 30, y - sz * 0.3), 3.6, BRASS_BRIGHT)
+	_txt(x + (10.0 if active else 0.0), y, label, sz, BRASS_BRIGHT if active else Color(IVORY, 0.68), HORIZONTAL_ALIGNMENT_LEFT, 420.0)
 
-func _pill(center: Vector2, text: String, highlight := false) -> void:
-	var w_est := clampf(float(text.length()) * 17.5 + 42.0, 140.0, 660.0)
-	var r := Rect2(center.x - w_est * 0.5, center.y - 22.0, w_est, 42.0)
-	var pulse_a := 0.85 + 0.15 * sin(t * 5.0)
-	hud.draw_rect(r, Color(0.03, 0.05, 0.08, 0.86), true)
-	hud.draw_rect(r, Color(GOLD_BRIGHT if highlight else GOLD, (0.85 if highlight else 0.48) * pulse_a), false, 2.0 if highlight else 1.4)
-	_txt(center.x, center.y + 7.0, text, 20, GOLD_BRIGHT if highlight else WHITE)
+# Borderless hairline-flanked centered action link (used on Atlas, Victory, Settings!)
+func _hairline_link(id: String, center: Vector2, label: String, highlight := false, width := 210.0, sz := 20) -> void:
+	var r := Rect2(center.x - width * 0.5, center.y - 20, width, 40)
+	game.ui_buttons.append({"id": id, "rect": r})
+	var act: bool = highlight or r.has_point(game.mouse_vp)
+	var col := BRASS_BRIGHT if act else Color(IVORY, 0.72)
+	_txt(center.x, center.y + sz * 0.35, label, sz, col)
+	var lw := width * (0.44 if act else 0.24)
+	hud.draw_line(Vector2(center.x - lw, center.y + 18), Vector2(center.x + lw, center.y + 18), Color(BRASS_BRIGHT if act else BRASS, 0.68 if act else 0.28), 1.2)
+	if act:
+		_diamond(Vector2(center.x - lw - 10, center.y + 18), 3.0, BRASS_BRIGHT)
+		_diamond(Vector2(center.x + lw + 10, center.y + 18), 3.0, BRASS_BRIGHT)
+
+# Ultra-tiny, soft, borderless world-anchored key glyph (NO box! Shown ONCE ever!)
+func _key_glyph(pos: Vector2, key_lbl: String, alpha_scale := 1.0) -> void:
+	var p := Vector2(clampf(pos.x, 48.0, 1552.0), clampf(pos.y, 48.0, 852.0))
+	var breath := 0.78 + 0.22 * sin(t * 3.0)
+	var a := clampf(0.56 * breath * alpha_scale, 0.0, 0.72)
+	var float_y := sin(t * 2.4) * 3.0
+	var c := p + Vector2(0, float_y)
+	if key_lbl.length() <= 1:
+		hud.draw_arc(c, 15.0, 0.0, TAU, 32, Color(IVORY, a * 0.68), 1.1, true)
+	else:
+		var hw := maxf(22.0, float(key_lbl.length()) * 5.2 + 9.0)
+		hud.draw_line(c + Vector2(-hw, 12), c + Vector2(hw, 12), Color(IVORY, a * 0.45), 1.0, true)
+	hud.draw_string_outline(game.korean, c + Vector2(-60, 5.5), key_lbl, HORIZONTAL_ALIGNMENT_CENTER, 120.0, 14, 2, Color(0.01, 0.018, 0.028, a * 0.65))
+	hud.draw_string(game.korean, c + Vector2(-60, 5.5), key_lbl, HORIZONTAL_ALIGNMENT_CENTER, 120.0, 14, Color(IVORY, a * 1.18))
+
+func _btn_slim(id: String, r: Rect2, label: String, selected := false, accent := false, sz := 18) -> void:
+	game.ui_buttons.append({"id": id, "rect": r})
+	var act: bool = selected or accent or r.has_point(game.mouse_vp)
+	hud.draw_rect(r, BTN_HOVER if act else BTN_BG, true)
+	hud.draw_rect(r, BRASS_BRIGHT if act else PANEL_BORDER, false, 1.3 if act else 1.0)
+	_txt(r.get_center().x, r.get_center().y + sz * 0.35, label, sz, BRASS_BRIGHT if act else IVORY)
 
 func _draw_hud() -> void:
 	game.ui_buttons.clear()
-
-	# Global toast notification banner
 	if game.until > t:
 		var toast_a := clampf((game.until - t) / 0.4, 0.0, 1.0)
-		var tr := Rect2(500, 32, 600, 44)
-		_panel(tr, Color(GOLD, 0.65 * toast_a), Color(0.03, 0.05, 0.08, 0.92 * toast_a))
-		_txt(800, 61, game.last_msg, 20, Color(GOLD_BRIGHT, toast_a))
+		var ty := 72.0 if game.mode == "EDITOR" else 34.0
+		_txt(800, ty + 24, game.last_msg, 17, Color(BRASS_BRIGHT, toast_a))
 
-	if game.settings_open:
-		_draw_settings_modal()
-		return
-	if game.mode == "HOME":
-		_draw_home_ui()
-		return
-	if game.mode == "CHAPTERS":
-		_draw_chapters_ui()
-		return
-	if game.mode == "EDITOR":
-		_draw_editor_ui()
-		return
+	if game.settings_open: _draw_settings_modal(); return
+	if game.mode == "HOME": _draw_home_ui(); return
+	if game.mode == "CHAPTERS": _draw_constellation_atlas(); return
+	if game.mode == "EDITOR": _draw_editor_ui(); return
 
-	# PLAY mode HUD
 	w = _cur_world()
-	if w == null:
-		return
-
+	if w == null: return
 	if cinema_bar > 0.02:
 		var bh = 38.0 * cinema_bar
 		hud.draw_rect(Rect2(0, 0, 1600, bh), Color("040a0fee"))
 		hud.draw_rect(Rect2(0, 900.0 - bh, 1600, bh), Color("040a0fee"))
-		_txt(800, 888, "HIGHLIGHT REPLAY   ·   Tab  종료", 19, Color(GOLD, 0.85 * cinema_bar))
+		_txt(800, 888, "HIGHLIGHT REPLAY   ·   Tab 종료", 16, Color(BRASS, 0.78 * cinema_bar))
 		return
+	if game.paused: _draw_pause_modal(); return
 
-	if game.paused:
-		_draw_pause_modal()
-		return
+	_draw_diegetic_astrolabe()
 
-	# Quiet Chapter Title Banner on entry
+	# Quiet fade-out Chapter Title on entry
 	var enter_age = t - game.stage_enter_time
-	if enter_age < 2.5 or (not game.running and game.attempts.is_empty()):
+	if enter_age < 2.6 or (not game.running and game.attempts.is_empty()):
 		var fade = clampf(enter_age / 0.45, 0.0, 1.0)
-		if game.running or not game.attempts.is_empty():
-			fade = clampf(1.0 - (enter_age - 1.5), 0.0, 1.0)
+		if game.running or not game.attempts.is_empty(): fade = clampf(1.0 - (enter_age - 1.6), 0.0, 1.0)
 		if fade > 0.02:
-			var ch_str := str(w.cfg.get("chapter", ""))
-			if not ch_str.is_empty():
-				_txt(800, 62, "제 %s 장" % ch_str, 18, Color(GOLD, 0.78 * fade))
-			_txt(800, 98, str(w.cfg["name"]), 34, Color(WHITE, 0.94 * fade))
-			hud.draw_line(Vector2(710, 114), Vector2(890, 114), Color(GOLD, 0.42 * fade), 1.4)
+			_txt(800, 62, str(w.cfg.get("chapter", "")), 16, Color(BRASS, 0.78 * fade))
+			_txt(800, 98, str(w.cfg["name"]), 34, Color(IVORY, 0.94 * fade))
+			hud.draw_line(Vector2(720, 114), Vector2(880, 114), Color(BRASS, 0.36 * fade), 1.0)
+			_diamond(Vector2(800, 114), 3.0, Color(BRASS, 0.65 * fade))
 
-	# Victory screen with clickable buttons!
+	# Serene borderless Victory screen (smooth gradient veil, NO box!)
 	if w.win:
-		var card := Rect2(440, 676, 720, 178)
-		_panel(card, Color(GOLD, 0.62))
-		var line := "종이 울렸다"
-		if w.striker >= w.PROP_BASE:
-			line = "던진 유물이 종을 울렸다"
-		elif w.striker < game.attempts.size():
-			line = "그날의 내가 살아남아 종을 울렸다" if w.cfg["bell_mode"] == "RESCUE" else "지난번의 내가 종을 울렸다"
-		if game.attempts.size() <= int(w.cfg.get("par", 1)):
-			line += "   ★"
-		_txt(800, 728, line, 30, GOLD_BRIGHT)
-		var nxt_label := "편집기로 돌아가기 (Enter)" if game.playing_custom else ("다음 장면으로 (Enter)" if w.stage + 1 < w.STAGES.size() else "장면 선택으로 (Enter)")
-		_btn("win_next", Rect2(468, 782, 260, 48), nxt_label, true, false, true)
-		_btn("win_replay", Rect2(742, 782, 210, 48), "리플레이 (Tab)")
-		_btn("win_copy_replay", Rect2(966, 782, 166, 48), "코드 복사 (C)")
+		for st_i in 12:
+			var a := float(st_i) / 12.0 * 0.78
+			hud.draw_rect(Rect2(0, 620.0 + st_i * 24.0, 1600, 26.0), Color(0.012, 0.020, 0.032, a))
+		var line := "종 이   울 렸 다"
+		if w.striker >= w.PROP_BASE: line = "던진 유물이 종을 울렸다"
+		elif w.striker < game.attempts.size(): line = "그날의 내가 종을 울렸다" if w.cfg.get("bell_mode") == "RESCUE" else "지난번의 내가 종을 울렸다"
+		_txt(800, 728, line, 30, BRASS_BRIGHT)
+		_hairline_link("win_next", Vector2(560, 792), "다음 성소" if not game.playing_custom else "편집기로", true, 160.0, 19)
+		_hairline_link("win_replay", Vector2(800, 792), "리플레이", false, 140.0, 19)
+		_hairline_link("win_copy_replay", Vector2(1030, 792), "코드 복사", false, 140.0, 19)
 		return
 
-	# Subtle top-right Esc menu button (mouse-clickable too!)
-	var esc_r := Rect2(1468, 22, 108, 36)
+	# Subtle borderless top-right glyphs (`V` + `Esc`)
+	var v_r := Rect2(1338, 22, 110, 32)
+	game.ui_buttons.append({"id": "toggle_vista", "rect": v_r})
+	_txt(1393, 44, "V" if not game.vista_zoom_on else "V · 근접", 15, BRASS_BRIGHT if (game.vista_zoom_on or v_r.has_point(game.mouse_vp)) else Color(MUTED, 0.56))
+	var esc_r := Rect2(1476, 22, 92, 32)
 	game.ui_buttons.append({"id": "open_pause", "rect": esc_r})
-	_txt(1522, 46, "Esc  메뉴", 18, Color(GOLD_BRIGHT, 0.92) if esc_r.has_point(game.mouse_vp) else Color(MUTED, 0.65))
-	if game.playing_custom:
-		var ed_r := Rect2(1310, 22, 140, 36)
-		game.ui_buttons.append({"id": "return_editor", "rect": ed_r})
-		_txt(1380, 46, "Tab  편집기", 18, GOLD_BRIGHT if ed_r.has_point(game.mouse_vp) else Color(GOLD, 0.78))
+	_txt(1522, 44, "Esc", 15, BRASS_BRIGHT if esc_r.has_point(game.mouse_vp) else Color(MUTED, 0.56))
 
-	# IN-GAME CONTEXTUAL TUTORIAL CALLOUTS (Reactive, Step-by-Step, Never Cluttered!)
-	_draw_contextual_tutorials()
+	# Minimalist Off-screen Bell diamond pointer
+	var bell_scr: Vector2 = (w.bell - game.cam_pos) * game.cam_zoom
+	if not game.vista_zoom_on and (bell_scr.x > 1580.0 or bell_scr.x < 20.0):
+		var right_side := (bell_scr.x > 1580.0)
+		var cy := clampf(bell_scr.y, 120.0, 740.0)
+		var cx := 1538.0 if right_side else 62.0
+		_diamond(Vector2(cx + (20.0 if right_side else -20.0), cy), 4.5, Color(BRASS_BRIGHT, 0.85))
+		_txt(cx - (8.0 if right_side else -8.0), cy + 5.0, "%dm" % int(round(absf(w.bell.x - w.active().p.x) / 50.0)), 13, Color(BRASS_BRIGHT, 0.78))
 
-	# Bottom subtle progression pips + upper-right active echo pips
-	if not game.playing_custom:
-		for i in w.STAGES.size():
-			var px = 800.0 + (i - 2.5) * 30.0
-			var py = 868.0
-			var is_cur = (i == w.stage)
-			var is_done = game.cleared.has(i)
-			var is_locked = (i > game.unlocked)
-			var is_par = is_done and game.best_echoes.get(i, 99) <= w.STAGES[i]["par"]
-			var col = Color(MUTED, 0.18) if is_locked else (GOLD if (is_cur or is_par) else (TEAL if is_done else Color(WHITE, 0.35)))
-			if is_cur:
-				hud.draw_arc(Vector2(px, py), 9.0, 0.0, TAU, 24, col, 2.0, true)
-			if is_par:
-				hud.draw_colored_polygon(PackedVector2Array([Vector2(px, py - 5.5), Vector2(px + 5.5, py), Vector2(px, py + 5.5), Vector2(px - 5.5, py)]), GOLD)
-			else:
-				hud.draw_circle(Vector2(px, py), 3.8 if (is_cur or is_done) else 2.6, col)
+	# Whisper-thin Blueprint Minimap on wide maps
+	if (not game.vista_zoom_on) and (w.world_w > 1800.0 or w.world_h > 960.0):
+		var mw := 172.0; var mh := clampf(mw * w.world_h / w.world_w, 52.0, 82.0)
+		var mr := Rect2(1576.0 - mw, 876.0 - mh, mw, mh)
+		hud.draw_rect(mr, Color(0.015, 0.025, 0.04, 0.42), true)
+		hud.draw_rect(mr, Color(BRASS, 0.22), false, 1.0)
+		var sx: float = mr.size.x / w.world_w; var sy: float = mr.size.y / w.world_h
+		for l in w.cfg.get("ledges", []):
+			hud.draw_rect(Rect2(mr.position.x + l[0] * sx, mr.position.y + l[2] * sy, maxf(1.0, (l[1] - l[0]) * sx), maxf(1.5, (l[3] - l[2]) * sy)), Color(IVORY, 0.24))
+		hud.draw_circle(mr.position + Vector2(w.bell.x * sx, w.bell.y * sy), 2.8, BRASS_BRIGHT)
+		hud.draw_circle(mr.position + Vector2(w.active().p.x * sx, w.active().p.y * sy), 2.4, IVORY)
+		hud.draw_rect(Rect2(mr.position.x + game.cam_pos.x * sx, mr.position.y + game.cam_pos.y * sy, (1600.0 / game.cam_zoom) * sx, (900.0 / game.cam_zoom) * sy), Color(BRASS, 0.36), false, 1.0)
 
-	if game.attempts.size() > 0:
-		for i in game.attempts.size():
-			var pos = Vector2(1380.0 + (i - 1) * 30.0, 40.0)
-			hud.draw_arc(pos, 8.5, 0.0, TAU, 32, Color("93ebda"), 1.8, true)
-			if w.tick < game.attempts[i]["inputs"].size():
-				hud.draw_circle(pos, 4.8, Color("bfffea"))
+	_draw_diegetic_key_hints()
 
-func _draw_contextual_tutorials() -> void:
+func _draw_diegetic_astrolabe() -> void:
+	var c := Vector2(54, 54)
+	var env := str(w.cfg.get("env", "CALM"))
+	hud.draw_arc(c, 22.0, 0.0, TAU, 48, Color(BRASS, 0.24), 1.0, true)
+	for i in 3:
+		var ang := -PI * 0.5 + float(i) * TAU / 3.0
+		var dot := c + Vector2(cos(ang), sin(ang)) * 22.0
+		var active: bool = (i == int(w.cycle))
+		var past: bool = (i < int(w.cycle))
+		if active: _hud_halo(dot, 16.0, BRASS, 0.55)
+		hud.draw_circle(dot, 4.4 if active else 2.6, BRASS_BRIGHT if active else (TEAL if past else Color(MUTED, 0.30)))
+	var law_lbl := ""
+	match env:
+		"TIDE": law_lbl = "수위 상승"
+		"WIND": law_lbl = "기류"
+		"GRAVITY": law_lbl = "저중력"
+		"FROST": law_lbl = "빙결" if w.cycle == 1 else ("수면 결빙" if w.cycle >= 2 else "")
+		"DILATE": law_lbl = "점성" if w.cycle == 1 else ("탄성 가속" if w.cycle >= 2 else "")
+		"MONSOON": law_lbl = "서풍" if w.cycle == 1 else ("동풍" if w.cycle >= 2 else "")
+		"PHASE": law_lbl = "유물 부양" if w.cycle == 1 else ("감속 하강" if w.cycle >= 2 else "")
+	if not law_lbl.is_empty():
+		_txt(90, 59, law_lbl, 14, Color(BRASS_BRIGHT, 0.72), HORIZONTAL_ALIGNMENT_LEFT, 180.0)
+
+# Tiny, whisper-quiet, object-anchored ONE-TIME key glyphs — NEVER shown again once learned!
+func _draw_diegetic_key_hints() -> void:
 	var a = w.active()
+	var a_scr: Vector2 = (a.p - game.cam_pos) * game.cam_zoom
 
-	# Priority 1: Active Rewind Snap Bullet-Time or Charged Rewind!
-	var snap_v: Vector2 = game.current_snap_candidate()
-	if snap_v != Vector2.ZERO and (game.rewinding or game.snap_coyote > 0.0):
-		_pill(a.p + Vector2(0, -112), "지금!   [→ + Space]  시간 반전 도약!", true)
-		return
-	if game.rewinding and game.anchor_active:
-		_pill(Vector2(800, 810), "기억석 고정 결계 작동 중  —  나만 남고 세상이 되감깁니다", true)
+	# 1. Rewind Snap key hint (faint & only until player executes Snap once!)
+	if game.current_snap_candidate() != Vector2.ZERO and (game.rewinding or game.snap_coyote > 0.0):
+		if not bool(game.learned.get("snap", false)):
+			_key_glyph(a_scr + Vector2(42, -78), "Space", 1.1)
 		return
 
-	# Priority 2: Direct Grabbable prompt (`[E]`)
+	# 2. Direct object-anchored [E] glyphs (only ONCE per category!)
 	if game.running and not a.dead:
 		var gr = w.can_grab_hint(w.people.size() - 1)
-		if gr[0] == 0:
+		if gr[0] == 2 and not bool(game.learned.get("lever", false)):
+			_key_glyph((Vector2(w.levers[gr[1]].x, w.levers[gr[1]].y - 74) - game.cam_pos) * game.cam_zoom, "E")
+		elif gr[0] == 0 and not bool(game.learned.get("grab", false)):
 			var pr = w.props[gr[1]]
-			_pill(Vector2(pr.p.x, pr.p.y - pr.h - 32), "[E] 들기" if not game.learned.get("grab", false) else "E")
-		elif gr[0] == 1:
-			var b = w.people[gr[1]]
-			_pill(Vector2(b.p.x, b.p.y - 102), "[E] 과거의 나 들기" if not game.learned.get("grab", false) else "E")
+			_key_glyph((Vector2(pr.p.x, pr.p.y - pr.h - 24) - game.cam_pos) * game.cam_zoom, "E")
+		elif gr[0] == 1 and not bool(game.learned.get("grab_self", false)):
+			_key_glyph((Vector2(w.people[gr[1]].p.x, w.people[gr[1]].p.y - 92) - game.cam_pos) * game.cam_zoom, "E")
 
+	# 3. Dead prompt (tiny Shift / R only if not yet learned!)
 	if a.dead:
-		_pill(Vector2(800, 810), "[Shift 꾹] 시간 되감기     ·     [R] 잔향 남기고 다시     ·     [Z] 처음부터", true)
+		if not bool(game.learned.get("rewind", false)):
+			_key_glyph(a_scr + Vector2(0, -88), "Shift", 1.1)
+		elif not bool(game.learned.get("echo", false)):
+			_key_glyph(a_scr + Vector2(0, -88), "R", 1.1)
 		return
 
-	if w.is_custom:
-		return
-
-	# Stage-Specific Gentle Step-by-Step Coaching
-	match w.stage:
-		0: # Stage 1: Hall of First Echoes (Basics + R Echo + Simultaneous Jump)
-			if not game.learned.get("move", false):
-				_pill(a.p + Vector2(0, -108), "[A / D]  또는  [← / →]   이동")
-			elif not game.learned.get("jump", false):
-				_pill(a.p + Vector2(0, -108), "[Space]   점프 (길게 누르면 더 높이)")
-			elif game.attempts.is_empty() and a.p.x > 740.0:
-				_pill(Vector2(920, 560), "혼자선 닿지 않습니다  →  제자리에서 점프한 뒤 [R]로 잔향을 남겨 보세요", true)
-			elif game.attempts.size() > 0 and not game.learned.get("vault", false):
-				_pill(Vector2(800, 810), "잔향의 어깨 위에서 잔향이 뛸 때 함께 [Space]를 누르면 두 힘이 합쳐집니다!")
-		1: # Stage 2: The Abyssal Well (Foolproof 3-Step Rewind Snap Coach!)
-			if a.p.x < 545.0 and w.tick < 260:
-				_pill(Vector2(690, 440), "1단계 · 아래 우물로 뛰어내려 낙하 속도를 모으세요  ↓", true)
-				# Glowing downward guide chevron
-				var cy := 515.0 + sin(t * 5.0) * 8.0
-				hud.draw_polyline(PackedVector2Array([Vector2(676, cy), Vector2(690, cy + 14), Vector2(704, cy)]), GOLD_BRIGHT, 3.0, true)
-			elif a.p.x >= 545.0 and a.p.x <= 990.0 and a.p.y > 530.0 and not game.rewinding:
-				_pill(Vector2(770, 595), "2단계 · [Shift 꾹]  시간을 되감아 위로 빠르게 끌려 올라가세요!", true)
-			elif game.rewinding:
-				_pill(a.p + Vector2(0, -112), "더 되감아 금빛 궤적이 뜨면 [→ + Space]!", false)
-		2: # Stage 3: The Sundered Span (Hijacking + Mid-Loop Split)
-			if game.attempts.is_empty():
-				_pill(Vector2(800, 810), "먼저 상자를 집어([E]) 오른쪽 절벽 너머로 던진([→ + E]) 뒤 [R]로 남겨 보세요")
-			elif not game.learned.get("hijack", false):
-				_pill(Vector2(800, 810), "상자를 먼저 치우고 그 자리에 서 있으면, 과거의 나가 너를 집어 던져 줍니다!", true)
-		3: # Stage 4: Altar of the Stillstone (Stillstone Persistence & Anchor Rewind)
-			if game.attempts.is_empty() and a.carry_kind < 0:
-				_pill(Vector2(545, 590), "기억석: [R]로 돌아가도 남고, 쥔 채 [Shift]를 누르면 세상만 되감깁니다")
-			elif a.carry_kind == 0 and w.props[a.carry_id].kind == "stillstone" and not game.learned.get("anchor", false):
-				_pill(Vector2(800, 810), "기억석을 쥔 채 [Shift]를 누르면 내 위치는 고정되고 시간만 되감깁니다!", true)
+	# 4. Quiet first-time movement/mechanic hints right beside hero (vanish permanently once done!)
+	if not bool(game.learned.get("move", false)):
+		_key_glyph(a_scr + Vector2(-58, -46), "A")
+		_key_glyph(a_scr + Vector2(58, -46), "D")
+	elif w.track == "tutorial" and w.stage == 0:
+		if not bool(game.learned.get("jump", false)):
+			_key_glyph(a_scr + Vector2(0, -96), "Space")
+		elif not bool(game.learned.get("echo", false)) and a.p.x > 740.0:
+			_key_glyph(a_scr + Vector2(0, -96), "R")
+	elif w.track == "tutorial" and w.stage == 1:
+		if not bool(game.learned.get("rewind", false)) and a.p.x >= 545.0 and a.p.x <= 990.0 and a.p.y > 530.0:
+			_key_glyph(a_scr + Vector2(0, -96), "Shift")
+	elif w.track == "tutorial" and w.stage == 3:
+		if not bool(game.learned.get("anchor", false)) and a.carry_kind == 0 and w.props[a.carry_id].kind == "stillstone":
+			_key_glyph(a_scr + Vector2(0, -130), "Shift")
 
 func _draw_home_ui() -> void:
-	# Left-aligned prestigious dark-indie Title & Menu Column
-	var card := Rect2(110, 130, 500, 640)
-	_panel(card, Color(GOLD, 0.38), Color(0.025, 0.038, 0.056, 0.86))
-
-	_txt(360, 228, "A G A I N", 58, WHITE)
-	hud.draw_line(Vector2(215, 252), Vector2(505, 252), Color(GOLD, 0.55), 1.6)
-	_txt(360, 286, "시간의 탄성과 잔향", 20, Color(GOLD, 0.85))
-
-	var cont_lbl := "여정 시작 (제 I 장)" if (game.unlocked == 0 and game.cleared.is_empty()) else ("여정 이어하기 (제 %s 장)" % game.room.STAGES[game.unlocked]["chapter"])
+	_txt(148, 224, "A   G   A   I   N", 64, IVORY, HORIZONTAL_ALIGNMENT_LEFT, 720.0)
+	hud.draw_line(Vector2(148, 252), Vector2(468, 252), Color(BRASS, 0.48), 1.2)
+	_diamond(Vector2(308, 252), 3.6, BRASS_BRIGHT)
+	_txt(150, 286, "시간의 탄성과 잔향", 18, Color(BRASS, 0.78), HORIZONTAL_ALIGNMENT_LEFT, 480.0)
 	var items := [
-		["home_continue", cont_lbl, true],
-		["home_chapters", "장면 선택  (I ~ VI)", false],
-		["home_editor", "성소 공방  (스테이지 제작)", false],
-		["home_settings", "설 정", false],
-		["home_quit", "종 료", false],
+		["home_continue", "여정 계속하기" if game.unlocked_main > 0 else "여정 시작"],
+		["home_chapters", "성소 지도"],
+		["home_tutorials", "기믹 입문"],
+		["home_editor", "성소 공방"],
+		["home_settings", "설정"],
+		["home_quit", "종료"],
 	]
 	for i in items.size():
-		var r := Rect2(165, 342 + i * 72, 390, 54)
-		_btn(items[i][0], r, items[i][1], game.menu_sel == i, false, items[i][2])
+		_editorial_item(items[i][0], 172.0, 392.0 + i * 62.0, items[i][1], game.menu_sel == i, 23)
 
-	var stars := 0
-	for k in game.cleared.keys():
-		if int(k) < 6 and game.best_echoes.get(int(k), 99) <= game.room.STAGES[int(k)]["par"]:
-			stars += 1
-	_txt(360, 736, "해결한 장면 %d / 6    ·    최소 잔향 달성 ★ %d" % [game.cleared.size(), stars], 17, MUTED)
+func _draw_constellation_atlas() -> void:
+	hud.draw_rect(Rect2(0, 0, 1600, 900), Color(0.012, 0.020, 0.032, 0.85), true)
+	hud.draw_arc(Vector2(800, 410), 340.0, 0.0, TAU, 96, Color(BRASS, 0.12), 1.0, true)
+	hud.draw_arc(Vector2(800, 410), 240.0, t * 0.04, t * 0.04 + PI * 1.5, 72, Color(BRASS, 0.10), 0.9, true)
 
-func _draw_chapters_ui() -> void:
-	hud.draw_rect(Rect2(0, 0, 1600, 900), Color(0.02, 0.03, 0.05, 0.72), true)
-	_txt(800, 94, "장 면  선 택", 40, WHITE)
-	_txt(800, 132, "이전 장면을 해결해야 다음 성소의 봉인이 열립니다", 19, MUTED)
+	var wing_names: Array = Campaigns.WING_NAMES
+	for wi in 4:
+		var wx := 370.0 + wi * 185.0
+		var r := Rect2(wx - 70, 56, 140, 42)
+		game.ui_buttons.append({"id": "wing_%d" % wi, "rect": r})
+		var active: bool = (game.chapter_tab == "campaign" and game.wing_idx == wi)
+		_txt(wx, 84, wing_names[wi], 21, BRASS_BRIGHT if (active or r.has_point(game.mouse_vp)) else Color(MUTED, 0.58))
+		if active: hud.draw_line(Vector2(wx - 32, 96), Vector2(wx + 32, 96), BRASS_BRIGHT, 1.4)
+	var tut_r := Rect2(1150, 56, 160, 42)
+	game.ui_buttons.append({"id": "tab_tutorial", "rect": tut_r})
+	var tut_act: bool = (game.chapter_tab == "tutorial")
+	_txt(1230, 84, "기믹 입문", 19, TEAL if (tut_act or tut_r.has_point(game.mouse_vp)) else Color(MUTED, 0.56))
+	if tut_act: hud.draw_line(Vector2(1194, 96), Vector2(1266, 96), TEAL, 1.4)
 
-	var rom := ["I", "II", "III", "IV", "V", "VI"]
+	var trk: String = game.chapter_tab
+	var stages_list: Array = game.room.get_stages(trk)
+	var unl: int = game.track_unlocked(trk)
+	var cl: Dictionary = game.track_cleared(trk)
+	var bt: Dictionary = game.track_best(trk)
+	var base_idx: int = (game.wing_idx * 6) if trk == "campaign" else 0
+
+	for i in 5:
+		var open_edge: bool = ((base_idx + i + 1) <= unl)
+		hud.draw_line(ATLAS_NODES[i], ATLAS_NODES[i + 1], Color(BRASS if open_edge else MUTED, 0.36 if open_edge else 0.12), 1.2, true)
+
 	for i in 6:
-		var col_i := i % 3
-		var row_i := i / 3
-		var r := Rect2(170 + col_i * 435, 190 + row_i * 270, 390, 230)
-		var stg: Dictionary = game.room.STAGES[i]
-		var locked: bool = (i > int(game.unlocked))
-		var done: bool = game.cleared.has(i)
-		var par_ok: bool = done and int(game.best_echoes.get(i, 99)) <= int(stg["par"])
+		var gid: int = base_idx + i
+		var stg: Dictionary = stages_list[gid]
+		var pos: Vector2 = ATLAS_NODES[i]
+		var locked: bool = (gid > unl)
+		var done: bool = cl.has(gid)
+		var par_ok: bool = done and int(bt.get(gid, 99)) <= int(stg["par"])
 		var sel: bool = (int(game.menu_sel) == i)
-		var hovered: bool = r.has_point(game.mouse_vp) and not locked
+		var hit_r := Rect2(pos.x - 62, pos.y - 62, 124, 124)
+		game.ui_buttons.append({"id": "chapter_%d" % gid, "rect": hit_r})
+		if hit_r.has_point(game.mouse_vp): game.menu_sel = i; sel = true
 
-		game.ui_buttons.append({"id": "chapter_%d" % i, "rect": r})
-		var th_accent: Color = THEMES[int(stg["theme"])]["accent"]
-		var bg := Color(0.03, 0.04, 0.06, 0.78) if locked else (Color(0.10, 0.14, 0.19, 0.95) if (sel or hovered) else PANEL_BG)
-		var bcol := Color(MUTED, 0.20) if locked else (GOLD_BRIGHT if (sel or hovered) else Color(th_accent, 0.55))
-		_panel(r, bcol, bg)
-		# Top biome color bar
-		hud.draw_rect(Rect2(r.position.x + 2, r.position.y + 2, r.size.x - 4, 6), Color(MUTED, 0.18) if locked else th_accent, true)
-
-		_txt(r.get_center().x, r.position.y + 52, "제 %s 장" % rom[i], 19, Color(MUTED, 0.45) if locked else GOLD)
-		_txt(r.get_center().x, r.position.y + 96, "봉인된 성소" if locked else str(stg["name"]), 28, Color(MUTED, 0.45) if locked else WHITE)
-
-		# Difficulty diamonds (1 -> 5 ascending!)
-		var diff_n := int(stg.get("diff", 1))
-		var diff_str := "난도  "
-		for d_i in 5:
-			diff_str += "◆" if d_i < diff_n else "◇"
-		_txt(r.get_center().x, r.position.y + 144, diff_str, 18, Color(MUTED, 0.4) if locked else Color(th_accent, 0.92))
-
+		var accent: Color = THEMES[clampi(int(stg["theme"]), 0, THEMES.size() - 1)]["accent"]
+		if sel and not locked:
+			hud.draw_arc(pos, 48.0 + sin(t * 2.8) * 3.0, 0.0, TAU, 48, Color(BRASS_BRIGHT, 0.45), 1.2, true)
 		if locked:
-			_txt(r.get_center().x, r.position.y + 194, "🔒  제 %s 장 해결 시 개방" % rom[i - 1], 18, Color(MUTED, 0.55))
+			hud.draw_arc(pos, 24.0, 0.0, TAU, 36, Color(MUTED, 0.24), 1.1, true)
+			hud.draw_circle(pos, 3.0, Color(MUTED, 0.26))
 		elif done:
-			var status := "해결 완료  ·  최소 기록 %d잔향 %s" % [game.best_echoes.get(i, 0), ("★" if par_ok else "(목표 %d)" % stg["par"])]
-			_txt(r.get_center().x, r.position.y + 194, status, 18, GOLD_BRIGHT if par_ok else TEAL)
+			_hud_halo(pos, 64.0, BRASS if par_ok else TEAL, 0.56)
+			hud.draw_arc(pos, 30.0, 0.0, TAU, 48, BRASS_BRIGHT if par_ok else TEAL, 1.8, true)
+			_diamond(pos, 10.0 if par_ok else 7.0, BRASS_BRIGHT if par_ok else TEAL)
 		else:
-			_txt(r.get_center().x, r.position.y + 194, "도전 가능  ▶", 19, GOLD)
+			_hud_halo(pos, 72.0, accent, 0.58)
+			hud.draw_arc(pos, 30.0, 0.0, TAU, 48, IVORY, 1.8, true)
+			hud.draw_circle(pos, 6.2, BRASS_BRIGHT)
 
-	_btn("back_home", Rect2(670, 766, 260, 52), "←  홈 화면으로 (Esc)")
+		_txt(pos.x, pos.y + 62, str(stg["chapter"]), 17, Color(MUTED, 0.36) if locked else (BRASS_BRIGHT if sel else Color(IVORY, 0.85)))
+
+	var fgid: int = base_idx + clampi(game.menu_sel, 0, 5)
+	var fstg: Dictionary = stages_list[fgid]
+	var flocked: bool = (fgid > unl)
+	hud.draw_line(Vector2(500, 622), Vector2(1100, 622), Color(BRASS, 0.26), 1.0)
+	_txt(800, 682, "봉인된 성소" if flocked else str(fstg["name"]), 38, Color(MUTED, 0.50) if flocked else IVORY)
+	if flocked:
+		_txt(800, 734, "이전 성소를 통과하면 열립니다", 17, Color(MUTED, 0.48))
+	else:
+		_hairline_link("enter_selected", Vector2(800, 738), "입 장", true, 180.0, 20)
+
+	# Quiet borderless back link
+	var back_r := Rect2(44, 824, 150, 36)
+	game.ui_buttons.append({"id": "back_home", "rect": back_r})
+	_txt(54, 848, "←  처음 화면", 16, BRASS_BRIGHT if back_r.has_point(game.mouse_vp) else Color(MUTED, 0.65), HORIZONTAL_ALIGNMENT_LEFT, 160.0)
 
 func _draw_pause_modal() -> void:
-	# Sleek, understated Esc Pause Menu — NO wall-of-text keybind dump!
-	hud.draw_rect(Rect2(0, 0, 1600, 900), Color(0.015, 0.025, 0.040, 0.76), true)
-	var card := Rect2(570, 200, 460, 490)
-	_panel(card, Color(GOLD, 0.52))
-
-	var title_s := str(w.cfg.get("name", "성소"))
-	_txt(800, 258, title_s, 30, WHITE)
-	hud.draw_line(Vector2(650, 278), Vector2(950, 278), Color(GOLD, 0.42), 1.4)
-
-	var mid_lbl := "공방 편집기로 돌아가기" if game.playing_custom else "장면 선택으로"
+	hud.draw_rect(Rect2(0, 0, 1600, 900), Color(0.012, 0.020, 0.032, 0.86), true)
+	_txt(800, 232, str(w.cfg.get("name", "성소")), 36, IVORY)
+	hud.draw_line(Vector2(620, 264), Vector2(980, 264), Color(BRASS, 0.60), 1.3)
+	_diamond(Vector2(800, 264), 4.0, BRASS_BRIGHT)
 	var items := [
-		["pause_resume", "계속하기  (Esc)", true],
-		["pause_restart", "이번 장면 처음부터", false],
-		["pause_settings", "설 정", false],
-		["pause_chapters", mid_lbl, false],
-		["pause_home", "홈 화면으로", false],
+		["pause_resume", "계속하기"],
+		["pause_restart", "다시 시작"],
+		["pause_settings", "설정"],
+		["pause_chapters", "성소 공방" if game.playing_custom else "성소 지도"],
+		["pause_home", "처음 화면"],
 	]
 	for i in items.size():
-		_btn(items[i][0], Rect2(620, 310 + i * 68, 360, 52), items[i][1], game.menu_sel == i, false, items[i][2])
+		_editorial_item(items[i][0], 722.0, 348.0 + i * 62.0, items[i][1], game.menu_sel == i, 23)
+
+func _draw_volume_bar(y: float, label: String, val: float, id_dn: String, id_up: String) -> void:
+	_txt(520, y + 6, label, 20, Color(IVORY, 0.86), HORIZONTAL_ALIGNMENT_LEFT, 160)
+	var dn_r := Rect2(720, y - 16, 36, 32)
+	game.ui_buttons.append({"id": id_dn, "rect": dn_r})
+	_txt(738, y + 6, "−", 22, BRASS_BRIGHT if dn_r.has_point(game.mouse_vp) else MUTED)
+	# Sleek thin brass meter line
+	hud.draw_line(Vector2(772, y), Vector2(992, y), Color(MUTED, 0.30), 2.0)
+	var fill_x := 772.0 + 220.0 * clampf(val, 0.0, 1.0)
+	hud.draw_line(Vector2(772, y), Vector2(fill_x, y), BRASS_BRIGHT, 2.6)
+	_diamond(Vector2(fill_x, y), 5.2, BRASS_BRIGHT)
+	var up_r := Rect2(1008, y - 16, 36, 32)
+	game.ui_buttons.append({"id": id_up, "rect": up_r})
+	_txt(1026, y + 6, "+", 22, BRASS_BRIGHT if up_r.has_point(game.mouse_vp) else MUTED)
 
 func _draw_settings_modal() -> void:
-	hud.draw_rect(Rect2(0, 0, 1600, 900), Color(0.015, 0.025, 0.040, 0.84), true)
-	var card := Rect2(490, 170, 620, 550)
-	_panel(card, Color(GOLD, 0.56))
-	_txt(800, 232, "설   정", 34, WHITE)
-	hud.draw_line(Vector2(610, 254), Vector2(990, 254), Color(GOLD, 0.42), 1.4)
-
+	hud.draw_rect(Rect2(0, 0, 1600, 900), Color(0.012, 0.020, 0.032, 0.90), true)
+	_txt(800, 208, "설  정", 36, IVORY)
+	hud.draw_line(Vector2(540, 238), Vector2(1060, 238), Color(BRASS, 0.44), 1.1)
 	var st: Dictionary = game.save_state["settings"]
-	var sfx_v := int(round(float(st.get("sfx_vol", 0.85)) * 100.0))
-	var bgm_v := int(round(float(st.get("bgm_vol", 0.75)) * 100.0))
-	var shk := bool(st.get("shake_on", true))
-	var fs := (get_window().mode == Window.MODE_FULLSCREEN)
-
-	_txt(550, 322, "효과음 볼륨", 22, WHITE, HORIZONTAL_ALIGNMENT_LEFT, 300)
-	_btn("sfx_down", Rect2(830, 292, 48, 44), "−")
-	_txt(935, 322, "%d %%" % sfx_v, 22, GOLD_BRIGHT)
-	_btn("sfx_up", Rect2(992, 292, 48, 44), "+")
-
-	_txt(550, 392, "배경음 볼륨", 22, WHITE, HORIZONTAL_ALIGNMENT_LEFT, 300)
-	_btn("bgm_down", Rect2(830, 362, 48, 44), "−")
-	_txt(935, 392, "%d %%" % bgm_v, 22, GOLD_BRIGHT)
-	_btn("bgm_up", Rect2(992, 362, 48, 44), "+")
-
-	_btn("toggle_shake", Rect2(550, 438, 490, 48), "화면 흔들림  :   " + ("켜짐" if shk else "꺼짐"))
-	_btn("toggle_fs", Rect2(550, 500, 490, 48), "전체 화면 (F11)  :   " + ("켜짐" if fs else "꺼짐"))
-	_btn("reset_progress", Rect2(550, 562, 490, 46), "정말 초기화할까요? (클릭 확정)" if game.confirm_reset_save else "캠페인 진행도 초기화")
-	_btn("close_settings", Rect2(660, 640, 280, 50), "돌아가기  (Esc)", true, false, true)
+	_draw_volume_bar(318.0, "효과음", float(st.get("sfx_vol", 0.85)), "sfx_down", "sfx_up")
+	_draw_volume_bar(386.0, "배경음", float(st.get("bgm_vol", 0.75)), "bgm_down", "bgm_up")
+	_hairline_link("toggle_shake", Vector2(800, 456), "화면 흔들림  ·  " + ("켜짐" if bool(st.get("shake_on", true)) else "꺼짐"), false, 280.0, 19)
+	_hairline_link("toggle_fs", Vector2(800, 518), "전체 화면  ·  " + ("켜짐" if get_window().mode == Window.MODE_FULLSCREEN else "꺼짐"), false, 280.0, 19)
+	_hairline_link("reset_progress", Vector2(800, 580), "한 번 더 눌러 초기화 확정" if game.confirm_reset_save else "전체 기록 초기화", false, 280.0, 18)
+	_hairline_link("close_settings", Vector2(800, 668), "돌아가기", true, 160.0, 20)
 
 func _draw_editor_ui() -> void:
 	var ed = game.editor
-	# Top dark bar
-	hud.draw_rect(Rect2(0, 0, 1600, 68), Color(0.02, 0.035, 0.052, 0.94), true)
-	hud.draw_line(Vector2(0, 68), Vector2(1600, 68), Color(GOLD, 0.38), 1.5)
+	hud.draw_rect(Rect2(0, 0, 1600, 58), Color(0.016, 0.024, 0.038, 0.96), true)
+	hud.draw_line(Vector2(0, 58), Vector2(1600, 58), Color(BRASS, 0.32), 1.1)
 	for b in ed.top_buttons:
-		var r: Rect2 = b["rect"]
-		var hov := r.has_point(ed.hover_pos)
-		var acc := bool(b.get("accent", false))
-		var bg := Color(0.22, 0.16, 0.06, 0.96) if acc else (BTN_HOVER if hov else BTN_BG)
-		hud.draw_rect(r, bg, true)
-		hud.draw_rect(r, GOLD_BRIGHT if (hov or acc) else PANEL_BORDER, false, 2.0 if (hov or acc) else 1.2)
-		_txt(r.get_center().x, r.get_center().y + 7.0, b["label"], 17, GOLD_BRIGHT if (hov or acc) else WHITE)
-
-	# Bottom palette bar
-	hud.draw_rect(Rect2(0, 832, 1600, 68), Color(0.02, 0.035, 0.052, 0.94), true)
-	hud.draw_line(Vector2(0, 832), Vector2(1600, 832), Color(GOLD, 0.38), 1.5)
-	for tb in ed.tool_buttons:
-		var r: Rect2 = tb["rect"]
-		var sel: bool = (int(ed.tool_idx) == int(tb["idx"]))
-		var hov: bool = r.has_point(ed.hover_pos)
-		hud.draw_rect(r, Color(0.18, 0.14, 0.06, 0.96) if sel else (BTN_HOVER if hov else BTN_BG), true)
-		hud.draw_rect(r, GOLD_BRIGHT if sel else PANEL_BORDER, false, 2.2 if sel else 1.2)
-		_txt(r.get_center().x, r.get_center().y + 7.0, tb["label"], 18, GOLD_BRIGHT if sel else WHITE)
-
-	_txt(800, 822, "좌클릭 · 배치 / 지형 드래그        우클릭 · 지형 및 유물 삭제        Tab · 즉시 시험 플레이", 17, Color(MUTED, 0.85))
+		_btn_slim("ed_" + b["id"], b["rect"], b["label"], false, bool(b.get("accent", false)), 14)
+	if ed.show_inspector:
+		var px: float = 1600.0 - ed.INSPECTOR_W
+		hud.draw_rect(Rect2(px, 58, ed.INSPECTOR_W, 768), Color(0.018, 0.028, 0.044, 0.94), true)
+		hud.draw_line(Vector2(px, 58), Vector2(px, 826), Color(BRASS, 0.30), 1.1)
+		var ws: Vector2 = ed.world_size()
+		var wa: Array = ed.cfg.get("water", [ws.y + 40.0, ws.y + 40.0, ws.y + 40.0])
+		_txt(px + ed.INSPECTOR_W * 0.5, 84, "성소 설계", 16, BRASS_BRIGHT)
+		_txt(px + ed.INSPECTOR_W * 0.5, 119, "너비  %d" % int(ws.x), 15, IVORY)
+		_txt(px + ed.INSPECTOR_W * 0.5, 159, "높이  %d" % int(ws.y), 15, IVORY)
+		_txt(px + ed.INSPECTOR_W * 0.5, 323, "수위  %d" % int(wa[0]), 15, TEAL)
+		for ib in ed.insp_buttons: _btn_slim("ed_" + ib["id"], ib["rect"], ib["label"], false, false, 14)
+	hud.draw_rect(Rect2(0, 826, 1600, 74), Color(0.016, 0.024, 0.038, 0.96), true)
+	hud.draw_line(Vector2(0, 826), Vector2(1600, 826), Color(BRASS, 0.32), 1.1)
+	for cb in ed.cat_buttons: _btn_slim("edcat_%d" % cb["idx"], cb["rect"], cb["label"], int(ed.cat_idx) == int(cb["idx"]), false, 14)
+	for tb in ed.tool_buttons: _btn_slim("edtool_" + str(tb["id"]), tb["rect"], tb["label"], str(ed.tool_id) == str(tb["id"]), false, 15)
+	var mr: Rect2 = ed.minimap_rect
+	var ws_m: Vector2 = ed.world_size()
+	hud.draw_rect(mr, Color(0.018, 0.028, 0.044, 0.84), true)
+	hud.draw_rect(mr, Color(BRASS, 0.38), false, 1.0)
+	var sx: float = mr.size.x / ws_m.x; var sy: float = mr.size.y / ws_m.y
+	for l in ed.cfg.get("ledges", []):
+		hud.draw_rect(Rect2(mr.position.x + l[0] * sx, mr.position.y + l[2] * sy, maxf(1.0, (l[1] - l[0]) * sx), maxf(1.5, (l[3] - l[2]) * sy)), Color(IVORY, 0.32))
+	hud.draw_circle(mr.position + Vector2(ed.cfg["spawn"].x * sx, ed.cfg["spawn"].y * sy), 3.0, TEAL)
+	hud.draw_circle(mr.position + Vector2(ed.cfg["bell"].x * sx, ed.cfg["bell"].y * sy), 3.4, BRASS_BRIGHT)
+	var cr: Rect2 = ed.canvas_rect()
+	hud.draw_rect(Rect2(mr.position.x + ed.cam_pos.x * sx, mr.position.y + ed.cam_pos.y * sy, (cr.size.x / ed.zoom) * sx, (cr.size.y / ed.zoom) * sy), Color(BRASS, 0.62), false, 1.1)
+	_txt(760, 816, "WASD/휠클릭: 이동  ·  휠: 줌  ·  Ctrl+Z/Y: 취소/복구  ·  우클릭: 삭제  ·  F: 전체보기", 14, Color(MUTED, 0.72))
