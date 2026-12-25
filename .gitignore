@@ -1,0 +1,9 @@
+# Godot generated cache
+.godot/
+**/.godot/
+
+# OS / temp files
+*.tmp
+*.log
+.DS_Store
+Thumbs.db
