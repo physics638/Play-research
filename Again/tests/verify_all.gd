@@ -1,244 +1,345 @@
 extends SceneTree
 const World = preload("res://world.gd")
-const SaveData = preload("res://save_data.gd")
 const Campaigns = preload("res://campaigns.gd")
+const SaveData = preload("res://save_data.gd")
 
 var ok := true
 
 func check(cond: bool, msg: String) -> void:
-	if cond: print("PASS  ", msg)
-	else: ok = false; printerr("FAIL  ", msg)
+	if cond:
+		print("PASS  ", msg)
+	else:
+		ok = false
+		printerr("FAIL  ", msg)
+
+func wav_peak(stream: AudioStream) -> int:
+	if not (stream is AudioStreamWAV):
+		return 0
+	var d: PackedByteArray = (stream as AudioStreamWAV).data
+	var max_v := 0
+	for i in range(0, d.size() - 1, 2):
+		var s: int = abs(d.decode_s16(i))
+		if s > max_v:
+			max_v = s
+	return max_v
 
 func _initialize() -> void:
 	call_deferred("run_all")
 
-func send_key(code: int, down: bool) -> void:
-	var ev := InputEventKey.new()
-	ev.physical_keycode = code; ev.keycode = code; ev.pressed = down
-	Input.parse_input_event(ev); Input.flush_buffered_events()
-
-func tap_key(code: int) -> void:
-	send_key(code, true); send_key(code, false)
-
 func run_all() -> void:
-	var had_save := FileAccess.file_exists(SaveData.SAVE_PATH)
+	var had_save: bool = FileAccess.file_exists(SaveData.SAVE_PATH)
 	var prev_save_txt := ""
 	if had_save:
 		var rf := FileAccess.open(SaveData.SAVE_PATH, FileAccess.READ)
 		if rf: prev_save_txt = rf.get_as_text(); rf.close()
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(SaveData.SAVE_PATH))
 
-	# 1. Verify 24 Main Chapters & 6 Tutorials metadata + monumental scale + bell reachability!
-	check(Campaigns.CAMPAIGN_STAGES.size() == 24, "Main Campaign contains exactly 24 chapters (4 Wings x 6)")
-	check(Campaigns.TUTORIAL_STAGES.size() == 6, "Tutorial track contains exactly 6 lessons")
-	var all_huge := true
-	var all_bells_ok := true
-	for i in 24:
-		var stg: Dictionary = Campaigns.CAMPAIGN_STAGES[i]
-		var sz: Vector2 = stg["size"]
-		if sz.x < 2800.0 or sz.y < 1300.0:
-			all_huge = false
-			printerr("Small chapter ", i, " size=", sz)
-		var bl: Vector2 = stg["bell"]
-		var w_tmp := World.new(1, i, {}, [], [], {}, "campaign")
-		var fy := w_tmp.floor_at(bl.x, 10.0, bl.y)
-		if fy < w_tmp.world_h and fy > bl.y + 92.0:
-			all_bells_ok = false
-			printerr("Unreachable bell in Main ", i + 1, ": bell.y=", bl.y, " floor=", fy)
-	check(all_huge, "All 24 Main Campaign chapters have monumental scale (>=2800x1300)")
-	check(all_bells_ok, "All 24 Main Campaign bells sit cleanly within grounded ring height")
+	# 1. Assets check (including new Blender Cycles dark Pilgrim!)
+	check(not FileAccess.file_exists("res://editor.gd"), "Stage Workshop (editor.gd) is deleted")
+	check(not FileAccess.file_exists("res://stage3d.gd"), "Low-poly 3D renderer (stage3d.gd) is deleted")
+	check(ResourceLoader.exists("res://res/pilgrim.png"), "New Blender 5.3 dark gothic Pilgrim atlas (pilgrim.png) exists and loads")
+	check(ResourceLoader.exists("res://res/pilgrim_anim.png"), "Full-body animated Pilgrim sprite sheet (pilgrim_anim.png) exists and loads")
+	check(Campaigns.SECTORS.size() == 25, "Unified world contains exactly 25 zones (22 puzzle + 3 quiet halls)")
 
-	# 2. Verify ALL 7 loop-shifting physical environments + NEW EPIPHANY PUZZLE PROOFS!
-	var t_tide := World.new(3, 6, {}, [], [], {}, "campaign") # VII: 침수된 대성당
-	check(t_tide.water_y == 740.0, "TIDE law: Cycle III raises Cathedral water to y=740")
+	# 2. Non-overlapping flush global zone check + 4 Great Bells + 3 Quiet Halls
+	var no_overlap := true
+	var bell_ids := []
+	var quiet_ids := []
+	var quiet_clean := true
+	for i in Campaigns.SECTORS.size():
+		var a: Dictionary = Campaigns.SECTORS[i]
+		var ra := Rect2(a["origin"], a["size"])
+		if int(a.get("id", -1)) != i:
+			check(false, "Zone id matches array index %d (got %d)" % [i, int(a.get("id", -1))])
+		if bool(a.get("has_bell", false)):
+			bell_ids.append(i)
+		if bool(a.get("quiet", false)):
+			quiet_ids.append(i)
+			if not (a.get("plates", []).is_empty() and a.get("levers", []).is_empty() and a.get("gates", []).is_empty() and a.get("hazards", []).is_empty() and a.get("props", []).is_empty()):
+				quiet_clean = false
+		for j in range(i + 1, Campaigns.SECTORS.size()):
+			var b: Dictionary = Campaigns.SECTORS[j]
+			var rb := Rect2(b["origin"], b["size"])
+			var inter: Rect2 = ra.intersection(rb)
+			if inter.size.x > 1.0 and inter.size.y > 1.0:
+				no_overlap = false
+				printerr("Zone overlap %d & %d: %s" % [i, j, str(inter)])
+	check(no_overlap, "ALL 25 zones are strictly non-overlapping & flush in global coordinates")
+	check(bell_ids == [5, 11, 18, 24], "ONLY the 4 Act Landmarks [5, 11, 18, 24] carry Great Bells")
+	check(quiet_ids == [6, 12, 19] and quiet_clean, "3 Quiet Halls [6, 12, 19] are puzzle-free breathing spaces")
 
-	# Main IV (FROST Ice-Slide Ballistics!): Anvil thrown on Cycle III ice glides THROUGH Relic Gate onto Heavy Plate A!
-	var t_frost1 := World.new(1, 3, {}, [], [], {}, "campaign")
-	var t_frost2 := World.new(2, 3, {}, [], [], {}, "campaign")
-	var t_frost3 := World.new(3, 3, {}, [], [], {}, "campaign")
-	check(not t_frost1.is_icy() and t_frost2.is_icy() and t_frost3.water_frozen(), "FROST law: Cycle I normal -> Cycle II ice slip -> Cycle III water freezes SOLID!")
-	t_frost3.active().p = Vector2(1260, 1040); t_frost3.active().last = Vector2(1260, 1040)
-	t_frost3.props[0].p = Vector2(1290, 1040); t_frost3.props[0].last = Vector2(1290, 1040)
-	for t in 340:
-		var k := 0
-		if t == 2: k = World.GRIP
-		elif t < 44: k = World.RIGHT
-		elif t == 44: k = World.RIGHT | World.GRIP
-		t_frost3.step([0, 0, k])
-	check(t_frost3.plates[0].pressed and t_frost3.gates[0].open_t > 0.8, "Main IV (FROST Ice-Slide): Anvil glides across frozen lake through Relic Gate onto Heavy Plate A (anvil.x=%.1f, gateA=%.2f)" % [t_frost3.props[0].p.x, t_frost3.gates[0].open_t])
+	# 3. Pure e = 0.93 Mechanical Energy Conservation
+	var test_v := Vector2(180.0, -780.0)
+	var c0: Vector2 = World.compute_snap_velocity(test_v, 0)
+	var c_pos: Vector2 = World.compute_snap_velocity(test_v, 1)
+	var c_neg: Vector2 = World.compute_snap_velocity(test_v, -1)
+	var max_allowed: float = test_v.length() * 0.93 + 0.01
+	check(c0.length() <= max_allowed and c_pos.length() <= max_allowed and c_neg.length() <= max_allowed, "Pure e=0.93 bound holds for steer=0,+1,-1")
 
-	# Main VI (MONSOON West Headwind Reverse Delivery!): Throw Drift LEFT in Cycle II -> wind carries it through West Relic Gate onto Plate A!
-	var t_mon2 := World.new(2, 5, {}, [], [], {}, "campaign")
-	var t_mon3 := World.new(3, 5, {}, [], [], {}, "campaign")
-	check(t_mon2.monsoon_wind_accel() < -100.0 and t_mon3.monsoon_wind_accel() > 100.0, "MONSOON law: Cycle II West headwind -> Cycle III East tailwind")
-	t_mon2.active().p = Vector2(640, 960); t_mon2.active().last = Vector2(640, 960); t_mon2.active().face = -1
-	t_mon2.props[0].p = Vector2(610, 960); t_mon2.props[0].last = Vector2(610, 960)
+	var v_cur := Vector2(0.0, -775.0)
+	var apexes := []
+	for _k in 3:
+		v_cur = World.compute_snap_velocity(v_cur, 1)
+		apexes.append((v_cur.y * v_cur.y) / (2.0 * World.G_BASE))
+	check(float(apexes[1]) < float(apexes[0]) and float(apexes[2]) < float(apexes[1]), "Repeated midair flips strictly decay apex (%.1f -> %.1f -> %.1f px)" % [apexes[0], apexes[1], apexes[2]])
+
+	# 4. Unified Global Physics Proofs (all using global coordinates!)
+	# Zone 1: e=0.93 conversion + RelicGate crate throw
+	var o1: Vector2 = World.zone_origin(1)
+	var z1_d := World.new(1, 1)
+	z1_d.active().p = o1 + Vector2(440.0, 480.0); z1_d.active().last = z1_d.active().p; z1_d.active().v.x = 375.0
+	for t in 120: z1_d.step([World.RIGHT | (World.JUMP if t == 0 else 0)])
+	var direct_failed: bool = z1_d.active().dead or z1_d.active().p.x < o1.x + 940.0 or z1_d.active().p.y > o1.y + 720.0
+	var z1_ok := World.new(1, 1)
+	var snap_v1: Vector2 = World.compute_snap_velocity(Vector2(120.0, -sqrt(2.0 * World.G_BASE * 430.0)), 1)
+	z1_ok.active().p = o1 + Vector2(540.0, 910.0); z1_ok.active().last = z1_ok.active().p
+	z1_ok.apply_snap(0, snap_v1)
+	var z1_cleared := false
+	for _t in 140:
+		z1_ok.step([World.RIGHT])
+		if not z1_ok.active().dead and z1_ok.active().p.x >= o1.x + 960.0 and z1_ok.active().p.y <= o1.y + 705.0 and z1_ok.active().foot != World.FREE:
+			z1_cleared = true; break
+	check(direct_failed and z1_cleared, "Zone 1 (e=0.93 Conversion): direct fails lintel; drop+snap clears spikes to far ledge")
+
+	var z1_cr := World.new(1, 1)
+	z1_cr.active().p = o1 + Vector2(1130.0, 700.0); z1_cr.active().last = z1_cr.active().p; z1_cr.active().face = 1
+	for t in 180:
+		var k1 := World.GRIP if t == 2 else (World.RIGHT if t < 18 else (World.RIGHT | World.GRIP if t == 18 else 0))
+		z1_cr.step([k1])
+	check(z1_cr.zone_plates(1)[0].pressed and z1_cr.zone_gates(1)[0].open_t > 0.8, "Zone 1 (RelicGate): Crate opens BOTH RelicGate & Gate A")
+
+	# Zone 7: MONSOON reverse delivery
+	var o7: Vector2 = World.zone_origin(7)
+	var z7 := World.new(2, 7)
+	z7.people[0].p = o7 + Vector2(820.0, 680.0); z7.people[0].last = z7.people[0].p
+	z7.active().p = o7 + Vector2(600.0, 680.0); z7.active().last = z7.active().p; z7.active().face = -1
+	var dr7 = z7.zone_props(7)[0]
+	dr7.p = o7 + Vector2(570.0, 680.0); dr7.last = dr7.p
 	for t in 260:
-		var k := 0
-		if t == 2: k = World.GRIP
-		elif t < 18: k = World.LEFT
-		elif t == 18: k = World.LEFT | World.GRIP
-		t_mon2.step([0, k])
-	check(t_mon2.plates[0].pressed and t_mon2.gates[0].open_t > 0.8, "Main VI (MONSOON Reverse Delivery): West Headwind sails Drift backward through West Relic Gate onto Plate A (drift.x=%.1f)" % t_mon2.props[0].p.x)
+		var k := World.GRIP if t == 2 else (World.LEFT if t < 18 else (World.LEFT | World.GRIP if t == 18 else 0))
+		z7.step([0, k])
+	check(z7.zone_plates(7)[0].pressed and z7.zone_gates(7)[0].open_t > 0.8, "Zone 7 (MONSOON): Drift sails LEFT through West Relic Gate onto Plate A")
 
-	# Main IX (PHASE Heavy-Pin Anti-Cheese + Release + Buoyant Crate Elevator!)
-	var t_phase_pin := World.new(2, 8, {}, [], [], {}, "campaign")
-	for _t in 180: t_phase_pin.step([0, 0])
-	check(t_phase_pin.props[0].strained and not t_phase_pin.plates[0].pressed and t_phase_pin.gates[0].open_t < 0.05, "Main IX (PHASE Anti-Cheese): Heavy Anvil PINS Buoyant Crate down (ZERO free win at spawn! crate.y=%.1f)" % t_phase_pin.props[0].p.y)
-	# Lift Anvil off Crate 0 -> Crate 0 rockets UP to Ceiling Plate A!
-	t_phase_pin.props[1].p = Vector2(900, 1140); t_phase_pin.props[1].last = Vector2(900, 1140)
-	for _t in 260: t_phase_pin.step([0, 0])
-	check(t_phase_pin.plates[0].pressed and t_phase_pin.gates[0].open_t > 0.8, "Main IX (PHASE Release): Unpinning Anvil launches Crate into inverted Ceiling Plate A opening Gate A (crate.y=%.1f)" % t_phase_pin.props[0].p.y)
-	# Buoyant Elevator Ride test on Crate 2 (props[2] at x=2160)
-	var t_elev := World.new(2, 8, {}, [], [], {}, "campaign")
-	t_elev.active().p = Vector2(2160, 1086); t_elev.active().last = Vector2(2160, 1086)
-	t_elev.active().foot = World.PROP_BASE + 2
-	for _t in 180: t_elev.step([0, 0])
-	check(t_elev.active().p.y < 800.0, "Main IX (PHASE Buoyant Elevator): Player rides rising Buoyant Crate smoothly upward (py=%.1f)" % t_elev.active().p.y)
+	# Zone 9: FROST Chladni A+B
+	var o9: Vector2 = World.zone_origin(9)
+	var z9_1 := World.new(1, 9)
+	var st9 = z9_1.zone_props(9)[0]
+	st9.p = o9 + Vector2(860.0, 740.0); st9.last = st9.p
+	for _t in 220: z9_1.step([0])
+	var z9_3 := World.new(3, 9, z9_1.export_persisted())
+	z9_3.active().p = o9 + Vector2(960.0, 880.0); z9_3.active().last = z9_3.active().p
+	var av9_b = z9_3.zone_props(9)[1]
+	av9_b.p = o9 + Vector2(990.0, 880.0); av9_b.last = av9_b.p
+	for t in 300:
+		var k := World.GRIP if t == 2 else (World.RIGHT if t < 36 else (World.RIGHT | World.GRIP if t == 36 else 0))
+		z9_3.step([0, 0, k])
+	check(z9_3.zone_plates(9)[0].pressed and z9_3.zone_plates(9)[1].pressed and z9_3.zone_gates(9)[0].open_t > 0.8, "Zone 9 (FROST A+B): Underwater Stillstone + Ice-Slide Anvil open A+B Gate")
 
-	# Main XI (FROST Underwater Seal!): Stillstone sinks to submerged Plate A in Cycle I & persists under Cycle III ice!
-	var t_frost_sub := World.new(1, 10, {}, [], [], {}, "campaign")
-	t_frost_sub.props[0].p = Vector2(1100, 1020); t_frost_sub.props[0].last = Vector2(1100, 1020)
-	for _t in 240: t_frost_sub.step([0])
-	var pers_xi := t_frost_sub.export_persisted()
-	var t_frost_sub3 := World.new(3, 10, pers_xi, [], [], {}, "campaign")
-	for _t in 60: t_frost_sub3.step([0, 0, 0])
-	check(t_frost_sub.plates[0].pressed and t_frost_sub3.plates[0].pressed and t_frost_sub3.gates[0].open_t > 0.8, "Main XI (FROST Underwater Seal): Stillstone sinks to submerged Plate A & persists beneath Cycle III frozen ice!")
+	# Zone 10: FROST Hover Ice-Bumper + !B
+	var o10h: Vector2 = World.zone_origin(10)
+	var z10_no := World.new(3, 10)
+	var av10_n = z10_no.zone_props(10)[0]
+	av10_n.p = o10h + Vector2(1110.0, 880.0); av10_n.last = av10_n.p; av10_n.v = Vector2(-340.0, 0.0)
+	for _t in 360: z10_no.step([0, 0, 0])
+	var z10_ok := World.new(3, 10)
+	var hv10 = z10_ok.zone_props(10)[1]
+	var av10 = z10_ok.zone_props(10)[0]
+	hv10.p = o10h + Vector2(880.0, 880.0); hv10.last = hv10.p; hv10.hover_locked = true
+	av10.p = o10h + Vector2(1110.0, 880.0); av10.last = av10.p; av10.v = Vector2(-340.0, 0.0)
+	for _t in 260: z10_ok.step([0, 0, 0])
+	check(z10_no.zone_plates(10)[1].pressed and z10_ok.zone_plates(10)[0].pressed and (not z10_ok.zone_plates(10)[1].pressed) and z10_ok.zone_gates(10)[0].open_t > 0.8 and z10_ok.zone_gates(10)[1].open_t > 0.8, "Zone 10 (FROST Hover Ice-Bumper): stops Anvil on Plate A keeping A & !B OPEN")
 
-	# Main XIII (True Double Airlock Paradox!): Gate A1 starts CLOSED, Gate A2 (inverted) starts OPEN, stepping on Plate A flips BOTH!
-	var t_air := World.new(2, 12, {}, [], [], {}, "campaign")
-	check(t_air.gates[0].open_t < 0.05 and t_air.gates[1].open_t > 0.95, "Main XIII (Airlock Init): Gate A1 starts CLOSED while Inverted Gate A2 starts OPEN")
-	t_air.people[0].p = Vector2(860, 1080); t_air.people[0].last = Vector2(860, 1080)
-	for _t in 60: t_air.step([0, 0])
-	check(t_air.gates[0].open_t > 0.9 and t_air.gates[1].open_t < 0.1, "Main XIII (Airlock Press): Standing on Plate A opens Gate A1 AND SLAMS Inverted Gate A2 SHUT!")
-	t_air.people[0].p = Vector2(600, 1080); t_air.people[0].last = Vector2(600, 1080)
-	for _t in 60: t_air.step([0, 0])
-	check(t_air.gates[0].open_t < 0.1 and t_air.gates[1].open_t > 0.9, "Main XIII (Airlock Release): Stepping off Plate A re-opens Inverted Gate A2!")
+	# Zone 11: Shift+R Split #1 + Great Bell II
+	var o11: Vector2 = World.zone_origin(11)
+	var z11_ch := World.new(2, 11)
+	for _t in 120: z11_ch.step([World.LEFT, World.LEFT | World.GRIP])
+	var z11_pos := World.new(2, 11, {}, [], [{"tick": 0, "pos": o11 + Vector2(1700.0, 680.0)}, {"tick": 120, "pos": o11 + Vector2(1140.0, 500.0)}])
+	var z11_b := false
+	for t in 540:
+		z11_pos.step([World.LEFT if t < 290 else 0, World.LEFT if t >= 260 else 0])
+		if z11_pos.zone_plates(11)[1].pressed: z11_b = true
+		if z11_pos.zone_bell(11).broken: break
+	check(z11_ch.zone_gates(11)[0].open_t < 0.05 and z11_b and z11_pos.zone_bell(11).broken, "Zone 11 (Shift+R Split #1): Plain R trapped; split solves & rings Great Bell II")
 
-	# Main X (`A+B` Dual-AND Gate!): Requires BOTH Channel A AND Channel B simultaneously!
-	var t_and := World.new(1, 9, {}, [], [], {}, "campaign")
-	t_and.people[0].p = Vector2(760, 1120); t_and.people[0].last = Vector2(760, 1120)
-	for _t in 60: t_and.step([0])
-	var only_a_open: float = t_and.gates[1].open_t
-	t_and.levers[0].on = true
-	for _t in 60: t_and.step([0])
-	check(only_a_open < 0.05 and t_and.gates[1].open_t > 0.9, "Main X (A+B Dual-AND Gate): Channel A alone stays LOCKED (%.2f); A+B together opens Gate (%.2f)" % [only_a_open, t_and.gates[1].open_t])
+	# Zone 16: !A AND C Single-Echo Abduction + 210px Balcony Throw
+	var o16: Vector2 = World.zone_origin(16)
+	var z16 := World.new(2, 16)
+	z16.people[0].p = o16 + Vector2(1230.0, 935.0); z16.people[0].last = z16.people[0].p
+	for _t in 60: z16.step([0, 0])
+	var a2_closed: bool = (z16.zone_gates(16)[1].open_t < 0.1)
+	z16.people[1].p = o16 + Vector2(1200.0, 935.0); z16.people[1].last = z16.people[1].p
+	z16.step([0, World.GRIP])
+	z16.people[1].p = o16 + Vector2(860.0, 720.0); z16.people[1].last = z16.people[1].p; z16.people[1].face = -1
+	for _t in 60: z16.step([0, 0])
+	var a2_open: bool = (z16.zone_gates(16)[1].open_t > 0.85)
+	z16.step([0, World.UP | World.LEFT | World.GRIP])
+	for _t in 140: z16.step([0, 0])
+	check(a2_closed and a2_open and z16.zone_plates(16)[1].pressed and z16.zone_gates(16)[3].open_t > 0.8, "Zone 16 (!A AND C Abduction+Throw): opens !A2 & lands Echo on 210px Plate C")
 
-	# Main XIX (Anti-Cheese Dual PHASE) & Main XXIV (Grand Finale Anti-Solo!)
-	var t_xix := World.new(2, 18, {}, [], [], {}, "campaign")
-	for _t in 180: t_xix.step([0, 0])
-	check(not t_xix.plates[0].pressed and not t_xix.plates[1].pressed and t_xix.gates[0].open_t < 0.05, "Main XIX (PHASE Anti-Cheese): Idle Cycle II opens ZERO ceiling plates!")
-	var t_xxiv := World.new(1, 23, {}, [], [], {}, "campaign")
-	for _t in 500: t_xxiv.step([World.RIGHT])
-	check(not t_xxiv.win and t_xxiv.gates[2].open_t < 0.05, "Main XXIV (Grand Finale Anti-Solo): Solo sprint cannot bypass sealed Airlock / B+C Sanctuary Gate!")
+	# Zone 17: Double Shift+R 3-Body Split Relay
+	var o17: Vector2 = World.zone_origin(17)
+	var z17_ch := World.new(2, 17)
+	for _t in 120: z17_ch.step([World.LEFT, World.LEFT | World.GRIP])
+	var z17_3 := World.new(3, 17, {}, [], [
+		{"tick": 0, "pos": o17 + Vector2(1800.0, 720.0)},
+		{"tick": 100, "pos": o17 + Vector2(1420.0, 720.0)},
+		{"tick": 260, "pos": o17 + Vector2(1260.0, 420.0)},
+	])
+	for t in 580:
+		var k0 := World.LEFT if t < 205 else 0
+		var k1 := 0
+		if t >= 100 and t < 440 and z17_3.people[1].p.x > o17.x + 670.0:
+			var lx: float = z17_3.people[1].p.x - o17.x
+			k1 = World.LEFT | (World.JUMP if (lx > 960.0 and lx < 1305.0) else 0)
+		var k2 := World.LEFT if t >= 260 else 0
+		z17_3.step([k0, k1, k2])
+	check(z17_ch.zone_gates(17)[0].open_t < 0.05 and z17_3.zone_plates(17)[1].pressed and z17_3.zone_plates(17)[2].pressed and z17_3.zone_gates(17)[1].open_t > 0.8, "Zone 17 (Double Shift+R 3-Body Split): holds B & C opening Gate B+C")
 
-	# 3. Full Game Scene Tests: Boot, Atlas, Chrono-Lever Rewind Escape, Anti-Cheese Vault, Vista, Smooth Camera, Rewind Curve!
+	# Zone 24: Climax Rain Rift Inversion — ALL players/sub-echoes recoil; opening Gate A+B releases Lantern-Bearer!
+	var o24: Vector2 = World.zone_origin(24)
+	var z24 := World.new(2, 24)
+	z24.zone_levers(24)[0].on = true
+	z24.people[0].p = o24 + Vector2(1280.0, 700.0); z24.people[0].last = z24.people[0].p
+	z24.people[1].p = o24 + Vector2(1610.0, 700.0); z24.people[1].last = z24.people[1].p
+	z24.step([0, World.RIGHT])
+	var recoiled_echo: bool = (z24.people[1].v.x < -200.0 and not z24.finale_completed)
+	z24.people[1].p = o24 + Vector2(1280.0, 700.0); z24.people[1].last = z24.people[1].p
+	z24.people[0].p = o24 + Vector2(1690.0, 700.0); z24.people[0].last = z24.people[0].p
+	z24.step([World.RIGHT, 0])
+	var recoiled_p0: bool = (z24.people[0].v.x < -200.0 and not z24.finale_completed)
+	# Now hold Plate A + Lever B ON until Gate A+B opens -> waiting Lantern-Bearer is released!
+	z24.people[0].p = o24 + Vector2(1280.0, 700.0); z24.people[0].last = z24.people[0].p
+	z24.people[1].p = o24 + Vector2(1280.0, 700.0); z24.people[1].last = z24.people[1].p
+	for _t in 60:
+		z24.step([0, 0])
+		if z24.finale_completed:
+			break
+	check(recoiled_echo and recoiled_p0 and z24.master_released and z24.finale_completed, "Zone 24 (Fractal-Echo Climax): ALL echoes recoil; Gate A+B releases waiting Lantern-Bearer")
+
+	# 5. LIVE SCENE: Audio Loudness + 0-Echo BGM + TRUE BIDIRECTIONAL WALKING (0 -> 1 -> 0 -> 1)!
 	var main = load("res://room.tscn").instantiate()
 	root.add_child(main)
-	main.set_muted(true)
 	main.set_physics_process(false)
 	await process_frame
 
-	check(main.mode == "HOME", "Boot starts cleanly on HOME screen")
-	main.open_chapters("campaign", 3)
-	check(main.mode == "CHAPTERS" and main.wing_idx == 3, "Constellation Atlas opens Secret Wing (금역) cleanly")
+	# Audio Loudness & 0-Echo Continuous BGM check (before muting!)
+	var pk_bell: int = wav_peak(main.audio.sounds["bell"])
+	var pk_step: int = wav_peak(main.audio.sounds["step_stone"])
+	var pk_bgm: int = wav_peak(main.audio.mood_bases["upper"].stream)
+	for _f in 40:
+		main._process(0.05)
+	var bgm_db_0: float = main.audio.mood_bases["upper"].volume_db
+	check(pk_bell >= 20000 and pk_step >= 18000 and pk_bgm >= 18000, "Audio PCM peaks normalized loud (bell=%d, step=%d, bgm=%d)" % [pk_bell, pk_step, pk_bgm])
+	check(bgm_db_0 > -10.0, "Main Biome BGM plays clearly even at 0 Echoes (volume_db=%.1f dB)" % bgm_db_0)
 
-	# Main II (Chrono-Lever Rewind Escape!): Pull Chrono-Lever A in deep well, then REWIND back out -> Chrono-Lever STAYS ON!
-	main.unlocked_main = 23
-	main.start_stage(1, "campaign")
-	main.room.active().p = Vector2(2100, 1320); main.room.active().last = Vector2(2100, 1320)
-	main.frames[0] = main.room.freeze()
-	send_key(KEY_D, true)
-	for t_c in 65:
-		if t_c == 30: main.pulse |= World.GRIP # Flip Chrono-Lever A at tick 30!
-		main._physics_process(World.DT)
-	send_key(KEY_D, false)
-	check(main.room.levers[0].on, "Main II (Chrono-Lever): Player flips Chrono-Lever A ON inside deep pit")
+	main.set_muted(true)
+	main.start_play_from_title(false)
+	var intro_ok: bool = main.intro_active
+	main.intro_active = false
+	main.running = true
+	check(intro_ok, "OPENING CINEMATIC: start_play_from_title triggers Zone 0 intro_active")
+
+	# Walk seamlessly FORWARD 0 -> 1 (Option 3: Gate 0:A closes when NO Husk rests on Plate A!)
+	main.room.zone_gates(0)[0].open_t = 1.0
+	main.room.active().p = Vector2(1940.0, 550.0); main.room.active().last = main.room.active().p
+	for _t in 80:
+		main.room.step([World.RIGHT])
+		main._update_continuous_zone()
+	var went_fwd: bool = (main.stage == 1 and main.anchor_zone == 1 and main.room.active().p.x > 2100.0)
+	var gate_honest_closed: bool = (not main.room.zone_gates(0)[0].latched)
+
+	# NOW WALK BACKWARD 1 -> 0 across gx=2000: stage updates to 0, BUT anchor_zone stays 1 (NO respawn hijack!)
+	for _t in 140:
+		main.room.step([World.LEFT])
+		main._update_continuous_zone()
+	var went_back: bool = (main.stage == 0 and main.anchor_zone == 1 and main.room.active().p.x < 1900.0)
+
+	# Walk FORWARD 0 -> 1 a second time!
+	for _t in 140:
+		main.room.step([World.RIGHT])
+		main._update_continuous_zone()
+	var went_fwd2: bool = (main.stage == 1 and main.anchor_zone == 1 and main.room.active().p.x > 2100.0)
+	check(went_fwd and went_back and went_fwd2 and gate_honest_closed, "BACKTRACKING + ANCHOR PROTECTION + HONEST GATES: 0->1->0->1 keeps anchor_zone=1 & Gate 0:A unlatched")
+
+	# 5b. OPTION 3 HUSK PLATE WEIGHT: Abandoning an Echo ON Plate A crystallizes a physical Husk holding Gate 0:A OPEN!
+	var hw := World.new(2, 0, {}, [], [], {}, [{"p": Vector2(880.0, 700.0), "face": 1, "t": 0.0}])
+	hw.step([0, 0])
+	var husk_pressed: bool = hw.zone_plates(0)[0].pressed
+	var no_player_lantern: bool = (not hw.people[0].has_lantern) and (not hw.people[1].has_lantern)
+	var master_exists: bool = (hw.master_pos.x < -500.0 and hw.master_pos.x > -800.0)
+	check(husk_pressed, "OPTION 3 HUSK WEIGHT: Abandoned smoky Husk physically holds Plate A pressed")
+	check(no_player_lantern and master_exists, "FRACTAL-ECHO LANTERN: Players are lantern-less; real Lantern-Bearer waits at Zone 24")
+	check(hw.husks.size() >= 36, "QUIET HALL HUSK CONGREGATIONS: %d silent ambient husks loaded across cathedral halls" % hw.husks.size())
+
+	# 5c. ESCAPE WHEN CARRIED BY ECHO (Space breaks free!)
+	var ew := World.new(2, 0)
+	ew.people[0].p = Vector2(900.0, 700.0); ew.people[0].last = ew.people[0].p; ew.people[0].face = 1
+	ew.people[1].p = Vector2(910.0, 700.0); ew.people[1].last = ew.people[1].p; ew.people[1].face = 1
+	ew.step([World.GRIP, 0])
+	var grabbed_ok: bool = (ew.people[1].carried_by == 0)
+	ew.step([0, World.JUMP | World.RIGHT])
+	var escaped_ok: bool = (ew.people[1].carried_by == -1 and ew.people[1].v.y < -300.0)
+	check(grabbed_ok and escaped_ok, "ESCAPE WHEN CARRIED: Space breaks free from Echo grip (grab=%s, esc=%s)" % [str(grabbed_ok), str(escaped_ok)])
+
+	# 5d. RECORDED INTENT TARGETING + DEPTH-1 ANTI-CHAIN CAP
+	var iw := World.new(3, 1)
+	var o1i: Vector2 = World.zone_origin(1)
+	iw.people[0].p = o1i + Vector2(1135.0, 700.0); iw.people[0].last = iw.people[0].p
+	iw.people[1].p = o1i + Vector2(1125.0, 700.0); iw.people[1].last = iw.people[1].p; iw.people[1].crouch = true
+	iw.people[2].p = o1i + Vector2(1380.0, 700.0); iw.people[2].last = iw.people[2].p
+	# Crate is at (1140, 700). Intent says prop/crate -> MUST grab Crate even though crouched body is nearby!
+	iw.step([World.GRIP, 0, 0], [], [], [{"kind": 0, "prop_kind": "crate"}, {}, {}])
+	var intent_ok: bool = (iw.people[0].carry_kind == 0 and iw.people[1].carried_by == -1)
+	# Now people[1] tries to grab people[0] who is ALREADY carrying the crate -> anti-chain MUST refuse!
+	iw.step([0, World.GRIP, 0])
+	var antichain_ok: bool = (iw.people[1].carry_kind == -1 and iw.people[0].carried_by == -1)
+	check(intent_ok and antichain_ok, "INTENT TARGETING & DEPTH-1 ANTI-CHAIN: prioritizes Crate & blocks chaining (intent=%s, cap=%s)" % [str(intent_ok), str(antichain_ok)])
+
+	# 6. REWIND SPEED & O(1) CACHE BENCHMARK (360 ticks forward w/ Echo -> 180 consecutive _back() calls!)
+	main.jump_to_sector(1)
+	main.running = true
+	for _t in 120:
+		if main.room.tick % main.SNAP_STRIDE == 0:
+			main.frames[main.room.tick] = main.room.freeze()
+		if main.room.tick % 4 == 0:
+			main.cur_trace.append(main.room.active().p)
+		main.track.append(World.RIGHT)
+		main._advance(World.RIGHT)
+	# Stamp 1 Echo and record 360 ticks
+	main.attempts.append({"inputs": main.track.duplicate(), "snaps": {}, "pins": {}, "trace": main.cur_trace.duplicate(), "spec": main.cur_spec.duplicate(true)})
+	main._reset(false)
+	main.running = true
+	for _t in 360:
+		if main.room.tick % main.SNAP_STRIDE == 0:
+			main.frames[main.room.tick] = main.room.freeze()
+		if main.room.tick % 4 == 0:
+			main.cur_trace.append(main.room.active().p)
+		var m_in: int = World.RIGHT if (_t % 80) < 40 else World.LEFT
+		main.track.append(m_in)
+		main._advance(m_in)
+	var t0_ms: int = Time.get_ticks_msec()
 	main._begin_rewind()
-	for _rw in 30: main._back() # Rewind BEFORE tick 30!
-	main._finish_rewind()
-	for _f in 10: main._physics_process(World.DT)
-	check(main.room.levers[0].on and main.room.gates[0].open_t > 0.8, "Main II (Chrono-Lever Rewind Escape): After rewinding backward out of pit, Chrono-Lever A STAYS ON & Gate A STAYS OPEN!")
+	for _r in 180:
+		main._back()
+	var rewind_ms: int = Time.get_ticks_msec() - t0_ms
+	# Standalone prof.gd measured ~232 ms (<1.3 ms/tick) for 180 back steps; <450 ms prevents false CI jitter failures.
+	check(rewind_ms < 450 and main.room.tick < 150, "ZERO-LAG O(1) REWIND: 180 rewind ticks completed in %d ms (tick=%d)" % [rewind_ms, main.room.tick])
 
-	# Tutorial I Echo Vault check (proves balanced -935 still clears designed step!)
-	main.start_stage(0, "tutorial")
-	send_key(KEY_D, true)
-	for _t in 280: main._physics_process(World.DT)
-	send_key(KEY_D, false)
-	for _t in 15: main._physics_process(World.DT)
-	send_key(KEY_SPACE, true)
-	for _t in 35: main._physics_process(World.DT)
-	send_key(KEY_SPACE, false)
-	for _t in 40: main._physics_process(World.DT)
-	tap_key(KEY_R)
-	send_key(KEY_D, true)
-	for t2 in 540:
-		if t2 == 190 or t2 == 296: send_key(KEY_SPACE, true)
-		if t2 == 235 or t2 == 345: send_key(KEY_SPACE, false)
-		if t2 > 360 and main.room.active().p.x > 1325.0: send_key(KEY_D, false); send_key(KEY_A, true)
-		main._physics_process(World.DT)
-		if main.room.win: break
-	send_key(KEY_D, false); send_key(KEY_A, false); send_key(KEY_SPACE, false)
-	check(main.room.win, "Anti-cheese check: balanced Echo Vault (-935) STILL clears Tutorial I step cleanly!")
+	# 7. SEVERED SHIFT REWIND IN FINALE + DELAYED GREAT BELL THUD
+	main.jump_to_sector(5)
+	main.room.events.append(["bell", World.zone_origin(5) + Vector2(1640.0, 405.0)])
+	main._handle_events()
+	var thud_armed: bool = main.bell_thud_pending and main.bell_chain_pull > 0.9
+	main._process(1.05)
+	var thud_fired: bool = (not main.bell_thud_pending)
+	check(thud_armed and thud_fired, "GREAT BELL COUNTERWEIGHT THUD: armed & fires delayed stone-bolt unlock (armed=%s, fired=%s)" % [str(thud_armed), str(thud_fired)])
 
-	# Verify Echo Vault cannot leap 370px vertical wall!
-	var vault_test := World.new(2, 0, {}, [], [], {}, "tutorial")
-	vault_test.people[0].p = Vector2(500, 690); vault_test.people[0].last = Vector2(500, 690)
-	vault_test.people[1].p = Vector2(500, 624); vault_test.people[1].last = Vector2(500, 624)
-	vault_test.people[1].foot = World.PERSON_BASE
-	var min_y := 9999.0
-	for t in 120:
-		vault_test.step([World.JUMP if t < 15 else 0, World.JUMP if t == 3 else 0])
-		min_y = minf(min_y, vault_test.people[1].p.y)
-	check(min_y > 335.0, "Anti-cheese check: Echo Vault peak is capped (~257px boost, min_y=%.1f)" % min_y)
-
-	# Monumental Vista Zoom (V) + Main I & Main III checks!
-	main.start_stage(0, "campaign")
-	check(main.cam_zoom < 0.90, "Monumental framing zooms slightly out inside 3200x1320 chamber (z=%.2f)" % main.cam_zoom)
-	tap_key(KEY_V)
-	main._process(0.8)
-	check(main.vista_zoom_on and main.cam_zoom < 0.60, "Vista Zoom (V) pulls out to survey entire monumental chamber (z=%.2f)" % main.cam_zoom)
-
-	var m0_solo := World.new(1, 0, {}, [], [], {}, "campaign")
-	for _t in 420: m0_solo.step([World.RIGHT])
-	check(not m0_solo.win and m0_solo.active().p.x < 1360.0, "Main I (3200x1320): solo player blocked by sealed Gate A (px=%.1f)" % m0_solo.active().p.x)
-
-	var m2_a := World.new(1, 2, {}, [], [], {}, "campaign")
-	m2_a.active().p = Vector2(840, 1060); m2_a.active().last = Vector2(840, 1060)
-	for t in 180:
-		var k := 0
-		if t == 2: k = World.GRIP
-		elif t < 55: k = World.RIGHT
-		elif t == 55: k = World.RIGHT | World.GRIP
-		m2_a.step([k])
-	check(m2_a.plates[0].pressed and m2_a.gates[0].open_t > 0.5, "Main III (3320x1360): Thrown Anvil passes Relic Gate & opens Heavy Plate A")
-
-	# One-time hints + Audio bank + Smooth Camera + Tapered Rewind Curve!
-	main.learned.clear(); main.mark_learned("move"); main.mark_learned("grab")
-	var reloaded := SaveData.load_save()
-	var rel_learned: Dictionary = reloaded.get("learned", {})
-	check(bool(rel_learned.get("move", false)) and bool(rel_learned.get("grab", false)) and not bool(rel_learned.get("rewind", false)), "One-time hints persist cleanly to save JSON")
-	var aud = main.audio
-	check(aud.sounds.has("chrono_lever") and aud.sounds.size() >= 64 and aud.mood_bases.size() == 4 and aud.amb_beds.size() == 5, "Audio bank covers chrono_lever & all 64 cues across 4 moods + 5 ambience beds")
-	check(FileAccess.file_exists("res://res/props_v7.png"), "Blender 5.3 Cycles unified props_v7.png atlas exists")
-
-	main.start_stage(0, "campaign"); main.vista_zoom_on = false; main._snap_camera()
-	var cx0: float = main.cam_pos.x
-	for f_i in 10:
-		main.room.active().face = 1 if f_i % 2 == 0 else -1
-		main.room.active().v.x = 180.0 if f_i % 2 == 0 else -180.0
-		main._process(0.016)
-	check(absf(main.cam_pos.x - cx0) < 12.0, "Smooth camera: rapid L/R direction flips cause ZERO whip")
-
-	main.start_stage(0, "campaign")
-	send_key(KEY_D, true)
-	for _t in 120: main._physics_process(World.DT)
-	send_key(KEY_D, false)
-	var tick_before: int = main.room.tick
+	main.jump_to_sector(24)
+	main.finale_active = true
+	main.broken_rewind_flash = 0.0
 	main._begin_rewind()
-	for _b in 24: main._back()
-	var rew_delta: int = tick_before - main.room.tick
-	check(rew_delta >= 28 and rew_delta <= 48, "Rewind speed tapered cleanly (24 frames -> -%d ticks, ~%.2fx)" % [rew_delta, float(rew_delta) / 24.0])
+	check((not main.rewinding) and main.broken_rewind_flash > 0.5, "SEVERED FINALE REWIND: Shift blocked during finale with snapped thread flash")
+	main.finale_active = false
 
 	if had_save:
 		var wf := FileAccess.open(SaveData.SAVE_PATH, FileAccess.WRITE)

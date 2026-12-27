@@ -9,15 +9,16 @@ func _initialize() -> void:
 	call_deferred("run_capture")
 
 func snap(name: String) -> void:
-	main._process(0.016)
-	await process_frame
-	await process_frame
+	for _i in 6:
+		main._process(0.016)
+		main.paint._process(0.016)
+		await process_frame
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png(dst.path_join(name + ".png"))
 	print("Saved ", name, ".png")
 
 func run_capture() -> void:
-	var had_save := FileAccess.file_exists(SaveData.SAVE_PATH)
+	var had_save: bool = FileAccess.file_exists(SaveData.SAVE_PATH)
 	var prev_save_txt := ""
 	if had_save:
 		var rf := FileAccess.open(SaveData.SAVE_PATH, FileAccess.READ)
@@ -30,45 +31,62 @@ func run_capture() -> void:
 	main.set_physics_process(false)
 	await process_frame
 
-	main.unlocked_main = 23
-	main.mark_learned("move"); main.mark_learned("jump"); main.mark_learned("echo"); main.mark_learned("rewind"); main.mark_learned("snap"); main.mark_learned("split"); main.mark_learned("lever"); main.mark_learned("grab")
+	for k in ["move", "jump", "echo", "rewind", "snap", "split", "lever", "grab", "grab_self", "anchor", "vista"]:
+		main.learned[k] = true
 
-	# 1. Main II — Chrono-Lever (gilded violet orbiting temporal ring inside the deep one-way well!)
-	main.start_stage(1, "campaign")
-	main.stage_enter_time = main.clock - 3.5
-	main.room.active().p = Vector2(2020, 1320); main.room.active().last = Vector2(2020, 1320)
-	main.room.levers[0].on = true
-	main.cam_pos = Vector2(1380, 420)
-	main.clock = 4.0
-	await snap("v10_chrono_lever")
+	# 1. Zone 0 Subtle Awakening: kneeling in darkness, organic jagged basalt rock cliffs, distant mysterious Lantern-Bearer (NO magic beam!)
+	main.stage = 0; main.anchor_zone = 0; main.unlocked_sector = 0
+	main.title_overlay = false; main.title_alpha = 0.0
+	main._reset(false); main._snap_camera()
+	main.intro_active = true; main.intro_timer = 0.55
+	main.cam_zoom = 0.82; main.cam_pos = Vector2(-10.0, 6.0); main.clock = 2.0
+	await snap("v17_zone0_subtle_wake")
+	main.intro_active = false
 
-	# 2. Main IX — PHASE Cycle II: Heavy Anvil pinning Buoyant Crate (upward straining teal chevrons!) + Elevator Crate rising!
-	main.start_stage(8, "campaign")
-	main.stage_enter_time = main.clock - 3.5
-	main.attempts.append({"inputs": PackedByteArray([0]), "snaps": {}, "pins": {}, "trace": [], "spec": main._default_spec()})
-	main._reset(false)
-	for _t in 140: main.room.step([0, 0])
-	main.room.active().p = Vector2(1140, 1140)
-	main.cam_pos = Vector2(680, 420)
-	main.clock = 4.5
-	await snap("v10_phase_pinned")
+	# 2. Zone 1 Organic Pit & Dark Props: fractured hanging lintel, jagged iron spikes, iron-bound chest, Chiaroscuro!
+	main.unlocked_sector = 24
+	main.jump_to_sector(1)
+	var o1: Vector2 = World.zone_origin(1)
+	main.room.active().p = o1 + Vector2(360.0, 480.0); main.room.active().face = 1
+	main.cam_zoom = 0.80; main.cam_pos = o1 + Vector2(20.0, 60.0); main.clock = 2.8
+	await snap("v17_zone1_dark_props_organic")
 
-	# 3. Main XIII — True Double Airlock (Closed Gate A1 + Open Inverted Gate A2 with crimson seal + Chrono-Lever B!)
-	main.start_stage(12, "campaign")
-	main.stage_enter_time = main.clock - 3.5
-	main.room.active().p = Vector2(1320, 1080)
-	main.cam_pos = Vector2(960, 360)
-	main.clock = 5.0
-	await snap("v10_airlock_paradox")
+	# 3. Quiet Hall I (Zone 6): panoramic 0.62, low crawl arch, shallow puddles & distant upper bridge Lantern-Bearer!
+	main.jump_to_sector(6)
+	var o6: Vector2 = World.zone_origin(6)
+	main.room.active().p = o6 + Vector2(1580.0, 800.0); main.room.active().face = 1
+	main.paint.fog_phase = 4.2
+	main.cam_zoom = 0.62; main.cam_pos = o6 + Vector2(1860.0 - 800.0 / 0.62, 540.0 - 450.0 / 0.62); main.clock = 4.2
+	await snap("v17_quiet1_distant_lantern")
 
-	# 4. Main X — Dual-AND Gate (`A+B` with one lit gold diamond + one unlit cyan diamond!)
-	main.start_stage(9, "campaign")
-	main.stage_enter_time = main.clock - 3.5
-	main.room.plates[0].pressed = true
-	main.room.active().p = Vector2(2760, 580)
-	main.cam_pos = Vector2(2020, 120)
-	main.clock = 5.5
-	await snap("v10_dual_and_gate")
+	# 4. Quiet Hall II (Zone 12): panoramic 0.60, 22 half-submerged husks, mirror-black puddle reflections & silver ripples!
+	main.jump_to_sector(12)
+	var o12: Vector2 = World.zone_origin(12)
+	main.room.active().p = o12 + Vector2(2160.0, 680.0); main.room.active().face = -1
+	main.puddle_ripples = [
+		{"x": o12.x + 2160.0, "y": o12.y + 676.0, "age": 0.35, "max_r": 58.0},
+		{"x": o12.x + 2060.0, "y": o12.y + 676.0, "age": 0.82, "max_r": 46.0},
+	]
+	main.cam_zoom = 0.60; main.cam_pos = o12 + Vector2(2000.0 - 800.0 / 0.60, 500.0 - 450.0 / 0.60); main.clock = 5.0
+	await snap("v17_quiet2_flooded_husks")
+	main.puddle_ripples.clear()
+
+	# 5. Quiet Hall III (Zone 19): panoramic 0.58, colossal live-swinging bronze Pendulum & volumetric sweep across organ pipes!
+	main.jump_to_sector(19)
+	var o19: Vector2 = World.zone_origin(19)
+	main.room.active().p = o19 + Vector2(1380.0, 900.0); main.room.active().face = 1
+	main.paint.fog_phase = 1.05
+	main.cam_zoom = 0.58; main.cam_pos = o19 + Vector2(1520.0 - 800.0 / 0.58, 520.0 - 450.0 / 0.58); main.clock = 6.0
+	await snap("v17_quiet3_colossal_pendulum")
+
+	# 6. Zone 10 Dark Steam Grate + Foundry Anvil + Gyro Tuning Core + Arched Organic Viaduct + Chiaroscuro!
+	main.jump_to_sector(10)
+	main.room.refresh_cycle(3)
+	var o10: Vector2 = World.zone_origin(10)
+	main.room.bounce_pads[main.room.bounce_pads.size() - 1].anim = 0.65
+	main.room.active().p = o10 + Vector2(1140.0, 880.0); main.room.active().face = -1
+	main.cam_zoom = 0.84; main.cam_pos = o10 + Vector2(260.0, 120.0); main.clock = 6.8
+	await snap("v17_zone10_dark_vent_chiaroscuro")
 
 	if had_save:
 		var wf := FileAccess.open(SaveData.SAVE_PATH, FileAccess.WRITE)
