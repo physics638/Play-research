@@ -25,7 +25,7 @@ Godot에서 아래 파일을 열고 상수 이름을 검색하세요. 상수 바
 | `world.gd` | `PROP_THROW_SPEED`, `ECHO_THROW_SPEED`, `RUN_TRANSFER`, `throw_scale` | 물체와 잔향의 초기 속력, 달리기 보너스, 물체별 배율 |
 | `world.gd` | `SNAP_MIN_SPEED`, `REPEAT_SNAP_DRAG`, `MAX_AIR_SNAPS` | 반발 최소 속력, 두 번째부터 적용하는 상승 저항, 착지 전 사용 횟수 |
 | `world.gd` | `PATH_INTERVAL`, `PATH_TICKS` | 궤적을 찍는 틱 간격과 최대 예측 시간 |
-| `paint.gd` | `DOT_RADIUS`, `DOT_COLOR`, `ARROW_START`, `ARROW_END`, `ARROW_STROKE`, `ARROW_COLOR` | 점선과 방향 화살표의 크기, 굵기, 색상 |
+| `paint.gd` | `DOT_RADIUS`, `DOT_COLOR`, `DOT_OPACITY`, `ARROW_START`, `ARROW_END`, `ARROW_STROKE`, `ARROW_COLOR`, `ARROW_OUTLINE_ALPHA` | 점선과 방향 화살표의 크기, 굵기, 색상, 불투명도 |
 
 반발 순간에는 속력을 유지하고 방향만 바꿉니다. 그 뒤 중력과 연속 반발 저항이 적용됩니다. 착지 전 최대 3회까지 가능합니다. 점선은 발사 직후의 예상 경로입니다. 수중 부력, 특수 기류, 움직이는 물체와의 충돌, 잔향의 후속 입력으로 실제 경로가 달라질 수 있습니다.
 

@@ -6,6 +6,9 @@ extends Node2D
 # 점의 간격과 예측 시간은 world.gd의 PATH_INTERVAL, PATH_TICKS에서 조정한다.
 const DOT_RADIUS := 2.35
 const DOT_COLOR := Color(1.0, 0.85, 0.48)
+# 금색은 유지하고 점과 외곽선의 불투명도만 함께 조절한다. 1.0은 원래 밝기다.
+# 0.78은 시작점이 78%로 보이고 끝으로 갈수록 약 43%까지 연해진다.
+const DOT_OPACITY := 0.78
 # 반발 화살표는 몸 중심에서 24px 떨어진 곳부터 62px까지 그려 실제 길이는 38px다.
 # 길게 보이려면 끝점만 72로 늘린다. 끝점은 시작점 + 화살촉 길이보다 크게 설정한다.
 const ARROW_START := 24.0
@@ -13,9 +16,13 @@ const ARROW_END := 62.0
 # 화살촉의 길이와 반쪽 폭. 폭을 8 → 10으로 올리면 좌우로 더 벌어진다.
 const ARROW_HEAD := 12.0
 const ARROW_HALF_WIDTH := 8.0
-# 선 두께. 밝은 하늘이나 어두운 배경 모두에서 읽히도록 2배 두께의 어두운 테두리를 먼저 그린다.
+# 화살표 선 두께(px). 기존 색상과 크기는 유지하고 아래 불투명도로 밝기를 조정한다.
 const ARROW_STROKE := 3.5
-const ARROW_COLOR := Color(0.66, 1.0, 1.0)
+# Color의 마지막 값은 불투명도다. 0은 투명, 1은 불투명하다.
+# 더 연하게 하려면 0.52 → 0.40, 더 또렷하게 하려면 0.65로 바꾼다.
+const ARROW_COLOR := Color(0.66, 1.0, 1.0, 0.52)
+# 외곽선만 너무 진하면 이 값을 낮춘다. 금색 투척 점선의 테두리에는 영향을 주지 않는다.
+const ARROW_OUTLINE_ALPHA := 0.30
 
 const Campaigns = preload("res://campaigns.gd")
 const World = preload("res://world.gd")
@@ -2298,7 +2305,7 @@ func _draw_rewind_filament(fg: CanvasItem) -> void:
 		var path := w.throw_path(game.aim_direction())
 		for i in path.size():
 			var dot := _to_screen(path[i])
-			var fade := 1.0 - 0.45 * i / path.size()
+			var fade := DOT_OPACITY * (1.0 - 0.45 * i / path.size())
 			fg.draw_circle(dot, DOT_RADIUS + 1.35, Color(ink, fade), true, -1.0, true)
 			fg.draw_circle(dot, DOT_RADIUS, Color(DOT_COLOR, fade), true, -1.0, true)
 
@@ -2312,7 +2319,7 @@ func _draw_rewind_filament(fg: CanvasItem) -> void:
 		var wing := dir.orthogonal() * ARROW_HALF_WIDTH
 		var base := tip - dir * ARROW_HEAD
 		for width in [ARROW_STROKE * 2.0, ARROW_STROKE]:
-			var color := ink if width > ARROW_STROKE else ARROW_COLOR
+			var color := Color(ink, ARROW_OUTLINE_ALPHA) if width > ARROW_STROKE else ARROW_COLOR
 			fg.draw_line(origin + dir * ARROW_START, tip, color, width, true)
 			fg.draw_polyline(PackedVector2Array([base + wing, tip, base - wing]), color, width, true)
 
