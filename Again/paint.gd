@@ -7,8 +7,8 @@ extends Node2D
 const DOT_RADIUS := 2.35
 const DOT_COLOR := Color(1.0, 0.85, 0.48)
 # 금색은 유지하고 점과 외곽선의 불투명도만 함께 조절한다. 1.0은 원래 밝기다.
-# 0.78은 시작점이 78%로 보이고 끝으로 갈수록 약 43%까지 연해진다.
-const DOT_OPACITY := 0.78
+# 0.60은 시작점이 60%로 보이고 끝으로 갈수록 약 33%까지 연해진다.
+const DOT_OPACITY := 0.60
 # 반발 화살표는 몸 중심에서 24px 떨어진 곳부터 62px까지 그려 실제 길이는 38px다.
 # 길게 보이려면 끝점만 72로 늘린다. 끝점은 시작점 + 화살촉 길이보다 크게 설정한다.
 const ARROW_START := 24.0
@@ -19,10 +19,10 @@ const ARROW_HALF_WIDTH := 8.0
 # 화살표 선 두께(px). 기존 색상과 크기는 유지하고 아래 불투명도로 밝기를 조정한다.
 const ARROW_STROKE := 3.5
 # Color의 마지막 값은 불투명도다. 0은 투명, 1은 불투명하다.
-# 더 연하게 하려면 0.52 → 0.40, 더 또렷하게 하려면 0.65로 바꾼다.
-const ARROW_COLOR := Color(0.66, 1.0, 1.0, 0.52)
+# 더 연하게 하려면 0.34 → 0.25, 더 또렷하게 하려면 0.50로 바꾼다.
+const ARROW_COLOR := Color(0.66, 1.0, 1.0, 0.34)
 # 외곽선만 너무 진하면 이 값을 낮춘다. 금색 투척 점선의 테두리에는 영향을 주지 않는다.
-const ARROW_OUTLINE_ALPHA := 0.30
+const ARROW_OUTLINE_ALPHA := 0.18
 
 const Campaigns = preload("res://campaigns.gd")
 const World = preload("res://world.gd")
