@@ -5,10 +5,6 @@ extends RefCounted
 const SAVE_PATH := "user://again_save.json"
 const MAX_SECTOR := 24
 
-# 조준 표시 기본값(불투명도 %). 0은 숨김, 100은 가장 진한 표시다.
-# 새 게임과 이전 버전의 저장 파일에 적용한다. 이미 바꾼 값은 설정의 '표시 기본값'으로 복원한다.
-const AIM_DEFAULTS := {"arrow_opacity": 34, "dot_opacity": 60}
-
 static func load_save() -> Dictionary:
 	var base := {
 		"current_sector": 0,
@@ -24,7 +20,6 @@ static func load_save() -> Dictionary:
 			"fullscreen": false,
 		},
 	}
-	base["settings"].merge(AIM_DEFAULTS)
 	if not FileAccess.file_exists(SAVE_PATH):
 		return base
 	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
@@ -51,11 +46,8 @@ static func load_save() -> Dictionary:
 		var st: Dictionary = d["settings"]
 		var bst: Dictionary = base["settings"]
 		for sk in st.keys():
-			if AIM_DEFAULTS.has(sk):
-				# JSON 숫자는 실수로 읽힌다. 잘못된 항목 하나가 다른 설정이나 진행도를 지우지 않도록 한다.
-				if st[sk] is float or st[sk] is int:
-					bst[sk] = roundi(clampf(float(st[sk]), 0.0, 100.0))
-			else:
+			# v4.2에서 숨김(0%)을 저장했어도 새 고정 표시와 다른 설정에 영향을 주지 않는다.
+			if sk not in ["arrow_opacity", "dot_opacity"]:
 				bst[sk] = st[sk]
 	return base
 

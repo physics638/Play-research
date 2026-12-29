@@ -5,12 +5,10 @@ extends Node2D
 # 금색 점 반지름. 점을 더 선명하게 하려면 2.35 → 3.0. 외곽선은 반경을 1.35px 더 크게 그린다.
 # 점의 간격과 예측 시간은 world.gd의 PATH_INTERVAL, PATH_TICKS에서 조정한다.
 const DOT_RADIUS := 2.35
-# 화살표와 점선은 같은 금색을 쓴다. 각 불투명도의 기본값은 save_data.gd의 AIM_DEFAULTS에서 바꾼다.
+# 화살촉과 첫 점의 공통 불투명도다. 0.40은 40%이며 꼬리와 먼 점으로 갈수록 옅어진다.
+const AIM_OPACITY := 0.40
 const AIM_GOLD := Color(1.0, 0.85, 0.48)
 const AIM_INK := Color(0.02, 0.035, 0.055)
-# 표시 막대의 시작 위치와 길이(px). 클릭한 좌표를 %로 바꿀 때도 같은 값을 사용한다.
-const BAR_LEFT := 772.0
-const BAR_WIDTH := 220.0
 # 반발 화살표는 몸 중심에서 24px 떨어진 곳부터 62px까지 그려 실제 길이는 38px다.
 # 길게 보이려면 끝점만 72로 늘린다. 끝점은 시작점 + 화살촉 길이보다 크게 설정한다.
 const ARROW_START := 24.0
@@ -18,11 +16,11 @@ const ARROW_END := 62.0
 # 화살촉의 길이와 반쪽 폭. 폭을 8 → 10으로 올리면 좌우로 더 벌어진다.
 const ARROW_HEAD := 12.0
 const ARROW_HALF_WIDTH := 8.0
-# 화살표 선 두께(px). 기존 색상과 크기는 유지하고 아래 불투명도로 밝기를 조정한다.
+# 화살표 선 두께(px). 기존 색상과 크기는 유지하고 위의 AIM_OPACITY로 밝기를 조정한다.
 const ARROW_STROKE := 3.5
-# 화살촉이 34%일 때 꼬리는 34 × 0.50 = 17%다. 1.0이면 선 전체가 같은 농도다.
+# 화살촉이 40%일 때 꼬리는 40 × 0.50 = 20%다. 1.0이면 선 전체가 같은 농도다.
 const ARROW_TAIL_RATIO := 0.50
-# 외곽선도 설정값에 비례해 약해진다. 0%에서 검은 윤곽만 남는 현상을 방지한다.
+# 외곽선의 불투명도는 화살촉의 30%다.
 const ARROW_OUTLINE_RATIO := 0.30
 
 const Campaigns = preload("res://campaigns.gd")
@@ -2301,19 +2299,17 @@ func _draw_rewind_filament(fg: CanvasItem) -> void:
 			fg.draw_polyline(s_pts, Color(IVORY, (1.0 - b_age / 0.65) * 0.34), 1.2, true)
 
 	# 점은 화면 픽셀 기준으로 그린다. 확대율이 바뀌어도 크기가 일정하다.
-	var dots_alpha: float = game.aim_opacity("dot_opacity")
-	if dots_alpha > 0.0 and w.active().carry_kind >= 0 and not game.rewinding and game.snap_coyote <= 0.0:
+	if w.active().carry_kind >= 0 and not game.rewinding and game.snap_coyote <= 0.0:
 		var path := w.throw_path(game.aim_direction())
 		for i in path.size():
-			_draw_aim_dot(fg, _to_screen(path[i]), dots_alpha, float(i) / path.size())
+			_draw_aim_dot(fg, _to_screen(path[i]), AIM_OPACITY, float(i) / path.size())
 
-	var snap_v: Vector2 = game.current_snap_candidate()
-	if snap_v != Vector2.ZERO:
+	var direction: Vector2 = game.rewind_aim_direction()
+	if direction != Vector2.ZERO:
 		var origin := _to_screen(w.active().p - Vector2(0, 34))
-		_draw_aim_arrow(fg, origin, snap_v.normalized(), game.aim_opacity("arrow_opacity"))
+		_draw_aim_arrow(fg, origin, direction, AIM_OPACITY)
 
-# 설정 미리보기와 실제 게임이 동일한 그리기 함수를 사용한다.
-# 뒤쪽 점은 최대 45% 더 연해진다. 기본값 60% × 0.55 = 약 33%다.
+# 뒤쪽 점은 최대 45% 더 연해진다. 기본값 40% × 0.55 = 약 22%다.
 func _draw_aim_dot(fg: CanvasItem, dot: Vector2, alpha: float, progress: float) -> void:
 	var fade := alpha * (1.0 - 0.45 * progress)
 	fg.draw_circle(dot, DOT_RADIUS + 1.35, Color(AIM_INK, fade), true, -1.0, true)
@@ -2459,49 +2455,31 @@ func _draw_pause_modal(fg: CanvasItem) -> void:
 	for i in items.size():
 		_editorial_item(fg, items[i][0], 722.0, 424.0 + i * 58.0, items[i][1], game.menu_sel == i, 22)
 
-func _draw_setting_bar(fg: CanvasItem, y: float, label: String, val: float, id_dn: String, id_up: String) -> void:
-	_txt(fg, 520, y + 6, label, 20, Color(IVORY, 0.86), HORIZONTAL_ALIGNMENT_LEFT, 200)
+func _draw_volume_bar(fg: CanvasItem, y: float, label: String, val: float, id_dn: String, id_up: String) -> void:
+	_txt(fg, 520, y + 6, label, 20, Color(IVORY, 0.86), HORIZONTAL_ALIGNMENT_LEFT, 160)
 	var dn_r := Rect2(720, y - 16, 36, 32)
 	game.ui_buttons.append({"id": id_dn, "rect": dn_r})
 	_txt(fg, 738, y + 6, "−", 22, BRASS_HI if dn_r.has_point(game.mouse_vp) else MUTED)
-	fg.draw_line(Vector2(BAR_LEFT, y), Vector2(BAR_LEFT + BAR_WIDTH, y), Color(MUTED, 0.30), 2.0)
-	var fill_x: float = BAR_LEFT + BAR_WIDTH * clampf(val, 0.0, 1.0)
-	if fill_x > BAR_LEFT:
-		fg.draw_line(Vector2(BAR_LEFT, y), Vector2(fill_x, y), BRASS_HI, 2.6)
+	fg.draw_line(Vector2(772, y), Vector2(992, y), Color(MUTED, 0.30), 2.0)
+	var fill_x: float = 772.0 + 220.0 * clampf(val, 0.0, 1.0)
+	fg.draw_line(Vector2(772, y), Vector2(fill_x, y), BRASS_HI, 2.6)
 	_diamond(fg, Vector2(fill_x, y), 5.2, BRASS_HI)
 	var up_r := Rect2(1008, y - 16, 36, 32)
 	game.ui_buttons.append({"id": id_up, "rect": up_r})
 	_txt(fg, 1026, y + 6, "+", 22, BRASS_HI if up_r.has_point(game.mouse_vp) else MUTED)
 
-# 수치와 실제 색상을 나란히 표시해 게임을 재개하지 않고도 농도를 확인할 수 있다.
-func _draw_aim_setting(fg: CanvasItem, y: float, label: String, key: String) -> void:
-	var alpha: float = game.aim_opacity(key)
-	_draw_setting_bar(fg, y, label, alpha, key + "_down", key + "_up")
-	game.ui_buttons.append({"id": key, "rect": Rect2(BAR_LEFT - 6, y - 16, BAR_WIDTH + 12, 32)})
-	_txt(fg, 1090, y + 6, "%d%%" % roundi(alpha * 100), 18, IVORY, HORIZONTAL_ALIGNMENT_CENTER, 72)
-	if key == "arrow_opacity":
-		_draw_aim_arrow(fg, Vector2(424, y), Vector2.RIGHT, alpha)
-	else:
-		for i in 5:
-			_draw_aim_dot(fg, Vector2(442 + i * 12, y), alpha, i / 5.0)
-
 # 각 버튼 ID는 room.gd의 execute_ui_action과 연결된다. 표시 문구는 저장된 현재 선택을 읽어 그린다.
 func _draw_settings_modal(fg: CanvasItem) -> void:
 	fg.draw_rect(Rect2(0, 0, 1600, 900), Color(0.012, 0.016, 0.022, 0.90), true)
-	_txt(fg, 800, 100, "설  정", 36, IVORY)
-	fg.draw_line(Vector2(540, 126), Vector2(1060, 126), Color(BRASS, 0.44), 1.1)
+	_txt(fg, 800, 208, "설  정", 36, IVORY)
+	fg.draw_line(Vector2(540, 238), Vector2(1060, 238), Color(BRASS, 0.44), 1.1)
 	var st: Dictionary = game.save_state["settings"]
-	_draw_setting_bar(fg, 175.0, "효과음", float(st.get("sfx_vol", 0.95)), "sfx_down", "sfx_up")
-	_draw_setting_bar(fg, 228.0, "배경음", float(st.get("bgm_vol", 0.90)), "bgm_down", "bgm_up")
-	_hairline_link(fg, "toggle_shake", Vector2(800, 288), "화면 흔들림  ·  " + ("켜짐" if bool(st.get("shake_on", true)) else "꺼짐"), false, 280.0, 19)
-	_hairline_link(fg, "toggle_fs", Vector2(800, 343), "전체 화면  ·  " + ("켜짐" if get_window().mode == Window.MODE_FULLSCREEN else "꺼짐"), false, 280.0, 19)
-	_hairline_link(fg, "toggle_pickup", Vector2(800, 400), "들기 / 레버  ·  " + ("마우스 좌클릭" if game.mouse_pickup() else "E 키"), false, 340.0, 19)
-	_hairline_link(fg, "toggle_snap", Vector2(800, 455), "되감기 반발  ·  " + game.SNAP_LABELS[game.snap_input()], false, 360.0, 19)
-	_txt(fg, 800, 500, "마우스 조준   ·   좌클릭 던지기   ·   우클릭 내려놓기", 16, MUTED)
-	fg.draw_line(Vector2(480, 527), Vector2(1120, 527), Color(BRASS, 0.30), 1.0)
-	_draw_aim_setting(fg, 568.0, "반발 화살표 불투명도", "arrow_opacity")
-	_draw_aim_setting(fg, 623.0, "던지기 점선 불투명도", "dot_opacity")
-	_hairline_link(fg, "reset_aim", Vector2(800, 682), "표시 기본값 복원", false, 220.0, 17)
-	fg.draw_line(Vector2(480, 720), Vector2(1120, 720), Color(BRASS, 0.30), 1.0)
-	_hairline_link(fg, "reset_progress", Vector2(800, 758), "한 번 더 눌러 초기화 확정" if game.confirm_reset_save else "전체 기록 초기화", false, 280.0, 18)
-	_hairline_link(fg, "close_settings", Vector2(800, 820), "돌아가기", true, 160.0, 20)
+	_draw_volume_bar(fg, 318.0, "효과음", float(st.get("sfx_vol", 0.95)), "sfx_down", "sfx_up")
+	_draw_volume_bar(fg, 386.0, "배경음", float(st.get("bgm_vol", 0.90)), "bgm_down", "bgm_up")
+	_hairline_link(fg, "toggle_shake", Vector2(800, 456), "화면 흔들림  ·  " + ("켜짐" if bool(st.get("shake_on", true)) else "꺼짐"), false, 280.0, 19)
+	_hairline_link(fg, "toggle_fs", Vector2(800, 518), "전체 화면  ·  " + ("켜짐" if get_window().mode == Window.MODE_FULLSCREEN else "꺼짐"), false, 280.0, 19)
+	_hairline_link(fg, "toggle_pickup", Vector2(800, 580), "들기 / 레버  ·  " + ("마우스 좌클릭" if game.mouse_pickup() else "E 키"), false, 340.0, 19)
+	_hairline_link(fg, "toggle_snap", Vector2(800, 640), "되감기 반발  ·  " + game.SNAP_LABELS[game.snap_input()], false, 360.0, 19)
+	_txt(fg, 800, 689, "마우스 조준   ·   좌클릭 던지기   ·   우클릭 내려놓기", 16, MUTED)
+	_hairline_link(fg, "reset_progress", Vector2(800, 745), "한 번 더 눌러 초기화 확정" if game.confirm_reset_save else "전체 기록 초기화", false, 280.0, 18)
+	_hairline_link(fg, "close_settings", Vector2(800, 810), "돌아가기", true, 160.0, 20)

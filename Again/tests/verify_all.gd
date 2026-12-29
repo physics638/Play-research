@@ -136,38 +136,43 @@ func verify_controls(main) -> void:
 		check(not main.rewinding and main.cur_snaps.get(0, Vector2.ZERO).is_equal_approx(Vector2(-300,-400)), "Mouse aim retains 500 px/s in mode " + mode)
 		main.execute_ui_action("toggle_snap")
 
-# 저장 파일을 다시 읽어 표시별 저장, 이전 버전 호환성, 경계값을 확인한다.
-func verify_aim_settings(main) -> void:
-	var st: Dictionary = main.save_state.settings
-	check(st.arrow_opacity == 34 and st.dot_opacity == 60, "Aim defaults 34% and 60%")
-	SaveData.write_save({"unlocked_sector": 5, "current_sector": 2, "settings": {"mouse_pickup": false}})
+func verify_rewind_aim(main) -> void:
+	SaveData.write_save({"current_sector": 2, "unlocked_sector": 5, "settings": {
+		"arrow_opacity": 0, "dot_opacity": 0, "mouse_pickup": false}})
 	var legacy := SaveData.load_save()
-	check(legacy.current_sector == 2 and not legacy.settings.mouse_pickup and legacy.settings.arrow_opacity == 34 and legacy.settings.dot_opacity == 60, "Legacy save keeps controls and progress")
-	SaveData.write_save({"settings": {"arrow_opacity": "invalid", "dot_opacity": 150}})
-	var repaired := SaveData.load_save()
-	check(repaired.settings.arrow_opacity == 34 and repaired.settings.dot_opacity == 100, "Invalid opacity safely defaults or clamps")
-	main.execute_ui_action("arrow_opacity_down")
-	var disk: Dictionary = SaveData.load_save().settings
-	check(disk.arrow_opacity == 33 and disk.dot_opacity == 60, "Arrow changes alone and saves immediately")
-	main.execute_ui_action("dot_opacity_up")
-	disk = SaveData.load_save().settings
-	check(disk.arrow_opacity == 33 and disk.dot_opacity == 61, "Independent dot opacity survives reload")
-	main.mouse_vp.x = 772.0
-	main.execute_ui_action("arrow_opacity")
-	main.execute_ui_action("arrow_opacity_down")
-	main.mouse_vp.x = 992.0
-	main.execute_ui_action("dot_opacity")
-	main.execute_ui_action("dot_opacity_up")
-	disk = SaveData.load_save().settings
-	check(disk.arrow_opacity == 0 and disk.dot_opacity == 100, "Both opacity controls stay in 0..100")
-	main.mouse_vp.x = 882.0
-	main.execute_ui_action("dot_opacity")
-	check(main.aim_opacity("dot_opacity") == 0.5 and main.aim_opacity("arrow_opacity") == 0.0, "Bar midpoint and hidden arrow")
-	var sector: int = main.current_sector
-	var snap_mode: String = main.snap_input()
-	main.execute_ui_action("reset_aim")
-	var reset := SaveData.load_save()
-	check(reset.settings.arrow_opacity == 34 and reset.settings.dot_opacity == 60 and reset.current_sector == sector and reset.settings.snap_input == snap_mode, "Aim reset preserves controls and progress")
+	check(legacy.current_sector == 2 and not legacy.settings.mouse_pickup and not legacy.settings.has("arrow_opacity") and not legacy.settings.has("dot_opacity"), "Ignore v4.2 opacity while preserving progress and controls")
+	main.jump_to_sector(1)
+	main.running = true
+	var actor = main.room.active()
+	actor.p = World.zone_origin(1) + Vector2(580, 535)
+	actor.last = actor.p
+	actor.foot = World.FREE
+	main._snap_camera()
+	main._begin_rewind()
+	check(main.current_snap_candidate() == Vector2.ZERO and main.rewind_aim_direction() != Vector2.ZERO, "Arrow visible at zero speed")
+	main._finish_rewind()
+	actor.v = Vector2(0, 400)
+	# 각 반발 이후 실제 물리 틱을 쌓고 한 틱 되감아 다음 반발을 시도한다.
+	for used in range(World.MAX_AIR_SNAPS + 1):
+		for t in 6:
+			main._physics_process(World.DT)
+		main._begin_rewind()
+		main._back()
+		var center: Vector2 = main.paint._to_screen(actor.p - Vector2(0, 34))
+		main.mouse_vp = center + Vector2.DOWN * 100
+		check(actor.air_snaps == used and actor.v.y > 0 and main.rewind_aim_direction().is_equal_approx(Vector2.DOWN), "Falling rewind arrow after %d snaps" % used)
+		if used < World.MAX_AIR_SNAPS:
+			check(main._trigger_rewind_snap(), "Rewind snap %d succeeds" % (used + 1))
+	main.mouse_vp += Vector2(100, -100)
+	check(not main._trigger_rewind_snap() and main.rewind_aim_direction().is_equal_approx(Vector2.RIGHT), "Arrow tracks mouse even when fourth snap is blocked")
+	main._finish_rewind()
+	check(main.rewind_aim_direction() == Vector2.ZERO, "No arrow after rewind without a grace window")
+	main.jump_to_sector(1)
+	main.room.active().foot = World.FREE
+	main.room.active().v = Vector2(0, 400)
+	main._begin_rewind()
+	main._finish_rewind()
+	check(main.rewind_aim_direction() != Vector2.ZERO, "Arrow stays during the snap grace window")
 
 func verify_air_snaps() -> void:
 	# 같은 초기 속력으로 발사하고 실제 120Hz 물리 틱을 진행해 최고점을 비교한다.
@@ -195,7 +200,7 @@ func verify_air_snaps() -> void:
 		world.step([0])
 		if actor.foot != World.FREE: break
 	check(actor.foot != World.FREE and actor.air_snaps == 0, "Restored limit blocks spam until landing, then recharges")
-	check(World.compute_snap_velocity(Vector2(0, 900), Vector2.UP, 3) == Vector2.ZERO and World.compute_snap_velocity(Vector2(0, 209), Vector2.UP) == Vector2.ZERO, "No preview after cap or below threshold")
+	check(World.compute_snap_velocity(Vector2(0, 900), Vector2.UP, 3) == Vector2.ZERO and World.compute_snap_velocity(Vector2(0, 209), Vector2.UP) == Vector2.ZERO, "No impulse after cap or below threshold")
 
 func run_all() -> void:
 	var had_save: bool = FileAccess.file_exists(SaveData.SAVE_PATH)
@@ -459,7 +464,7 @@ func run_all() -> void:
 
 	verify_air_snaps()
 	verify_controls(main)
-	verify_aim_settings(main)
+	verify_rewind_aim(main)
 
 	# 6. REWIND SPEED & CACHE BENCHMARK (360 ticks forward w/ Echo -> 180 consecutive _back() calls!)
 	main.jump_to_sector(1)

@@ -471,6 +471,14 @@ func aim_direction() -> Vector2:
 		return Vector2(actor.face, 0)
 	return offset.normalized()
 
+# 조준 표시는 반발 발동 조건과 분리한다. 저속, 고정석, 횟수 소진 상태에서도
+# 되감는 동안 마우스 방향을 보여 주고 Shift를 놓은 뒤에는 입력 유예 시간까지만 유지한다.
+func rewind_aim_direction() -> Vector2:
+	if rewinding or snap_coyote > 0.0:
+		return aim_direction()
+	return Vector2.ZERO
+
+# 실제 발동과 조작 안내에만 속력 및 횟수 제한을 적용한다.
 func current_snap_candidate() -> Vector2:
 	if room == null or anchor_active or (not rewinding and snap_coyote <= 0.0):
 		return Vector2.ZERO
@@ -541,10 +549,6 @@ func _add_shake(amount: float) -> void:
 	if bool(save_state.get("settings", {}).get("shake_on", true)):
 		shake = maxf(shake, amount)
 
-# 설정은 화면에 표시하는 정수 %로 저장한다. 그릴 때만 0~1 범위로 변환한다.
-func aim_opacity(key: String) -> float:
-	return float(save_state["settings"][key]) / 100.0
-
 func execute_ui_action(action_id: String) -> void:
 	sfx("ui_back" if action_id == "close_settings" else ("pause_close" if action_id == "pause_resume" else ("pause_open" if action_id == "open_pause" else "ui_click")))
 	var st: Dictionary = save_state["settings"]
@@ -570,20 +574,6 @@ func execute_ui_action(action_id: String) -> void:
 		"bgm_up":
 			st["bgm_vol"] = clampf(snappedf(float(st.get("bgm_vol", 0.90)) + 0.15, 0.05), 0.0, 1.0)
 			_apply_saved_settings(); persist_all()
-		"arrow_opacity", "dot_opacity":
-			# 막대의 원하는 지점을 클릭하면 바로 해당 비율로 이동한다.
-			var fraction := (mouse_vp.x - PaintRenderer.BAR_LEFT) / PaintRenderer.BAR_WIDTH
-			st[action_id] = roundi(clampf(fraction, 0.0, 1.0) * 100.0)
-			persist_all()
-		"arrow_opacity_down", "arrow_opacity_up", "dot_opacity_down", "dot_opacity_up":
-			# ± 버튼은 한 번에 1%p씩 미세 조정한다. 두 설정은 독립적으로 저장한다.
-			var key := action_id.get_slice("_", 0) + "_opacity"
-			var change := 1 if action_id.ends_with("_up") else -1
-			st[key] = clampi(int(st[key]) + change, 0, 100)
-			persist_all()
-		"reset_aim":
-			st.merge(SaveData.AIM_DEFAULTS, true)
-			persist_all()
 		"toggle_snap":
 			var modes := SNAP_LABELS.keys()
 			st["snap_input"] = modes[(modes.find(snap_input()) + 1) % modes.size()]
