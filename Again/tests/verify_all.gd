@@ -136,6 +136,39 @@ func verify_controls(main) -> void:
 		check(not main.rewinding and main.cur_snaps.get(0, Vector2.ZERO).is_equal_approx(Vector2(-300,-400)), "Mouse aim retains 500 px/s in mode " + mode)
 		main.execute_ui_action("toggle_snap")
 
+# 저장 파일을 다시 읽어 표시별 저장, 이전 버전 호환성, 경계값을 확인한다.
+func verify_aim_settings(main) -> void:
+	var st: Dictionary = main.save_state.settings
+	check(st.arrow_opacity == 34 and st.dot_opacity == 60, "Aim defaults 34% and 60%")
+	SaveData.write_save({"unlocked_sector": 5, "current_sector": 2, "settings": {"mouse_pickup": false}})
+	var legacy := SaveData.load_save()
+	check(legacy.current_sector == 2 and not legacy.settings.mouse_pickup and legacy.settings.arrow_opacity == 34 and legacy.settings.dot_opacity == 60, "Legacy save keeps controls and progress")
+	SaveData.write_save({"settings": {"arrow_opacity": "invalid", "dot_opacity": 150}})
+	var repaired := SaveData.load_save()
+	check(repaired.settings.arrow_opacity == 34 and repaired.settings.dot_opacity == 100, "Invalid opacity safely defaults or clamps")
+	main.execute_ui_action("arrow_opacity_down")
+	var disk: Dictionary = SaveData.load_save().settings
+	check(disk.arrow_opacity == 33 and disk.dot_opacity == 60, "Arrow changes alone and saves immediately")
+	main.execute_ui_action("dot_opacity_up")
+	disk = SaveData.load_save().settings
+	check(disk.arrow_opacity == 33 and disk.dot_opacity == 61, "Independent dot opacity survives reload")
+	main.mouse_vp.x = 772.0
+	main.execute_ui_action("arrow_opacity")
+	main.execute_ui_action("arrow_opacity_down")
+	main.mouse_vp.x = 992.0
+	main.execute_ui_action("dot_opacity")
+	main.execute_ui_action("dot_opacity_up")
+	disk = SaveData.load_save().settings
+	check(disk.arrow_opacity == 0 and disk.dot_opacity == 100, "Both opacity controls stay in 0..100")
+	main.mouse_vp.x = 882.0
+	main.execute_ui_action("dot_opacity")
+	check(main.aim_opacity("dot_opacity") == 0.5 and main.aim_opacity("arrow_opacity") == 0.0, "Bar midpoint and hidden arrow")
+	var sector: int = main.current_sector
+	var snap_mode: String = main.snap_input()
+	main.execute_ui_action("reset_aim")
+	var reset := SaveData.load_save()
+	check(reset.settings.arrow_opacity == 34 and reset.settings.dot_opacity == 60 and reset.current_sector == sector and reset.settings.snap_input == snap_mode, "Aim reset preserves controls and progress")
+
 func verify_air_snaps() -> void:
 	# 같은 초기 속력으로 발사하고 실제 120Hz 물리 틱을 진행해 최고점을 비교한다.
 	var world := World.new()
@@ -426,6 +459,7 @@ func run_all() -> void:
 
 	verify_air_snaps()
 	verify_controls(main)
+	verify_aim_settings(main)
 
 	# 6. REWIND SPEED & CACHE BENCHMARK (360 ticks forward w/ Echo -> 180 consecutive _back() calls!)
 	main.jump_to_sector(1)
