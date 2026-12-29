@@ -1,10 +1,6 @@
 extends Node2D
-# AGAIN v11.0 — True Single Unified Continuous Game State Machine
-# - ONE persistent global World holds all 22 non-overlapping flush zones simultaneously
-# - ZERO room swaps, ZERO invisible back walls: explore freely forward AND backward
-# - Solved gates latch open diegetically behind you; Echoes remain as past_husks
-# - Pure e=0.93 mechanical energy conservation on Shift+Space
-# - Audio plays full haunting BGM from 0 Echoes onward + soft rain near Rain Rift
+# 게임 흐름과 입력을 담당한다. _input은 클릭 순간을 기억하고 _physics_process는
+# 120Hz로 입력을 소비한다. 실제 물리 계산은 world.gd, 화면 표시는 paint.gd가 맡는다.
 
 const World = preload("res://world.gd")
 const Campaigns = preload("res://campaigns.gd")
@@ -41,9 +37,30 @@ var dust_fx := []
 var puddle_ripples := []
 var in_overlook := false
 
-const SNAP_STRIDE := 8
+# ── 조작감 조정 ① 되감기 ───────────────────────────────────────────────
+# 아래 const의 오른쪽 숫자를 바꾼 뒤 게임을 다시 실행한다. 한 번에 한 값만 바꾸면
+# 원인을 비교하기 쉽다. project.godot의 120Hz를 바꾸면 점프와 충돌까지 달라지므로 유지한다.
+# 시작 배속. 1.0이면 실제 시간과 같다. 짧게 눌러도 목표를 지나친다면 1.10 → 1.00.
+const REWIND_START := 1.10
+# 최고 배속. 긴 구간이 답답하면 1.60 → 1.75, 너무 빠르면 1.45로 낮춘다.
+# 시작 배속 이상으로 설정한다. 두 값을 같게 하면 가속 없이 일정한 속도로 되감긴다.
+const REWIND_MAX := 1.60
+# 최고 배속에 도달하는 시간(초). 0.40초는 48틱이다. 0.60으로 늘리면 초반 정밀 조작이 길어진다.
+const REWIND_RAMP_SECONDS := 0.40
 
-# Live attempt recording buffers
+# ── 조작감 조정 ② 반발 입력 ─────────────────────────────────────────────
+# 공중에서 Shift를 놓고도 반발할 수 있는 시간(초). 0이면 놓는 즉시 종료, 0.30이면 더 여유롭다.
+const SNAP_WINDOW := 0.22
+# 위 시간 동안의 물리 진행 비율(0 초과, 1 이하). 0.22는 평소의 22%, 1.0은 슬로 모션 해제다.
+const SNAP_SLOWMO := 0.22
+# 커서가 몸 중심에서 이 반경(px) 안이면 정면으로 조준한다. 떨림이 심하면 4 → 8로 늘린다.
+const AIM_DEADZONE := 4.0
+# 복원용 저장 간격(양의 정수, 틱). 3은 초당 40장이다. 6이면 저장량이 절반이지만
+# 복원 시 최대 5틱을 재계산한다. 이 값은 되감기 배속과 독립적이다.
+const SNAP_STRIDE := 3
+
+# track은 매 틱의 입력 비트, 나머지 사전은 이벤트가 발생한 틱만 저장한다.
+# cur_grips에는 집은 대상의 종류 또는 던진 방향이 들어간다.
 var track := PackedByteArray()
 var cur_snaps := {}
 var cur_pins := {}
@@ -54,7 +71,9 @@ var frames := {}
 var rewind_cache_start := -1
 var rewind_cache := []
 
-# Shift Rewind + Honest e=0.93 Recoil State
+# 반발 직후 Shift를 계속 누르고 있어도 방금 쓴 반발을 바로 취소하지 않는다.
+var wait_shift_release := false
+var release_aim := Vector2.ZERO
 var rewinding := false
 var anchor_active := false
 var anchor_prop_idx := -1
@@ -125,7 +144,9 @@ var last_msg := ""
 var until := -1.0
 var gated := 0
 
+# 저장값 → 오디오 → 월드 → 화면 순으로 준비한다. 화면이 첫 프레임부터 월드를 참조한다.
 func _ready() -> void:
+	mouse_vp = get_viewport().get_mouse_position()
 	korean.font_names = PackedStringArray(["Malgun Gothic", "Noto Sans KR", "Apple SD Gothic Neo", "Arial"])
 	korean.font_weight = 600
 
@@ -202,6 +223,7 @@ func _check_in_overlook(cur_w: World) -> bool:
 	var orig: Vector2 = World.zone_origin(cur_w.active_zone)
 	return Rect2(orig + ov.position, ov.size).has_point(cur_w.active().p)
 
+# 넓은 지형과 연출 구간에서는 시야를 넓힌다. 카메라 배율은 물리 속력을 바꾸지 않는다.
 func _target_zoom_for(cur_w: World) -> float:
 	if cur_w == null:
 		return 1.0
@@ -244,6 +266,7 @@ func _target_camera_for(cur_w: World, z := -1.0) -> Vector2:
 	var pan_y: float = -110.0 if in_overlook else 0.0
 	return Vector2(focus.p.x + look_x - view_w * 0.5, focus.p.y + pan_y - view_h * 0.56)
 
+# 잠깐 방향을 바꿀 때는 카메라를 유지하고, 같은 방향으로 계속 달릴 때만 앞쪽을 더 보여 준다.
 func _update_camera_look(cur_w: World, delta: float) -> void:
 	if cur_w == null or vista_zoom_on or title_overlay or finale_active:
 		cam_look_target = 0.0
@@ -348,7 +371,9 @@ func _make_world() -> World:
 	specs.append(cur_spec)
 	return World.new(attempts.size() + 1, anchor_zone, persisted, traces, specs, latched_zones, past_husks)
 
+# 이번 시도의 입력과 되감기 기록을 비운다. keep_spec이 참이면 중간 분리 지점에서 다시 시작한다.
 func _reset(keep_spec := false) -> void:
+	wait_shift_release = false
 	if not keep_spec:
 		cur_spec = _default_spec()
 	room = _make_world()
@@ -394,6 +419,7 @@ func _notification(what: int) -> void:
 		paused = true
 		pulse = 0
 
+# 되감기 전의 미래는 잔향에게 넘기고 현재 조작자는 분리한 틱부터 등장한다.
 func _mid_loop_split() -> bool:
 	if not rewinding or attempts.size() >= 3:
 		return false
@@ -425,16 +451,36 @@ func _mid_loop_split() -> bool:
 	splash.append([clock, "split", split_pos - Vector2(0, 32), Vector2.ZERO])
 	return true
 
-func current_snap_candidate() -> Vector2:
-	if room == null:
-		return Vector2.ZERO
-	var steer: int = int(Input.is_physical_key_pressed(KEY_RIGHT) or Input.is_physical_key_pressed(KEY_D)) - int(Input.is_physical_key_pressed(KEY_LEFT) or Input.is_physical_key_pressed(KEY_A))
-	if rewinding and not anchor_active:
-		return World.compute_snap_velocity(rewind_vel, steer)
-	if snap_coyote > 0.0:
-		return World.compute_snap_velocity(snap_coyote_vel, steer)
-	return Vector2.ZERO
+# 설정의 순환 순서와 HUD 문구를 한곳에서 관리한다. 저장 파일에는 언어와 무관한 키를 쓴다.
+const SNAP_LABELS := {"both": "Space / 좌클릭", "space": "Space", "mouse": "좌클릭"}
 
+func snap_input() -> String:
+	var mode := str(save_state["settings"].get("snap_input", "both"))
+	return mode if SNAP_LABELS.has(mode) else "both"
+
+func mouse_pickup() -> bool:
+	return bool(save_state["settings"].get("mouse_pickup", true))
+
+# 카메라 확대, 이동, 흔들림까지 반영한 몸 중심과 커서를 같은 화면 좌표로 비교한다.
+# 커서가 중심의 조준 제외 반경 안에 있으면 작은 떨림으로 방향이 뒤집히지 않도록 정면을 사용한다.
+func aim_direction() -> Vector2:
+	var actor := room.active()
+	var origin: Vector2 = paint._to_screen(actor.p - Vector2(0, 34))
+	var offset := mouse_vp - origin
+	if offset.length_squared() <= AIM_DEADZONE * AIM_DEADZONE:
+		return Vector2(actor.face, 0)
+	return offset.normalized()
+
+func current_snap_candidate() -> Vector2:
+	if room == null or anchor_active or (not rewinding and snap_coyote <= 0.0):
+		return Vector2.ZERO
+	var actor := room.active()
+	if actor.dead or not actor.spawned or actor.carried_by >= 0:
+		return Vector2.ZERO
+	var source := rewind_vel if rewinding else snap_coyote_vel
+	return World.compute_snap_velocity(source, aim_direction(), actor.air_snaps)
+
+# 마우스를 다시 읽지 않아도 잔향이 같은 속도로 튕기도록 최종 벡터를 기록한다.
 func _trigger_rewind_snap() -> bool:
 	var snap_v: Vector2 = current_snap_candidate()
 	if snap_v == Vector2.ZERO:
@@ -455,6 +501,7 @@ func _trigger_rewind_snap() -> bool:
 	broken_tether = [clock, trail_src]
 	rewind_trail.clear()
 	snap_coyote_trail.clear()
+	wait_shift_release = Input.is_key_pressed(KEY_SHIFT)
 	gated |= World.JUMP
 	pulse = 0
 	mark_learned("snap")
@@ -519,6 +566,13 @@ func execute_ui_action(action_id: String) -> void:
 		"bgm_up":
 			st["bgm_vol"] = clampf(snappedf(float(st.get("bgm_vol", 0.90)) + 0.15, 0.05), 0.0, 1.0)
 			_apply_saved_settings(); persist_all()
+		"toggle_snap":
+			var modes := SNAP_LABELS.keys()
+			st["snap_input"] = modes[(modes.find(snap_input()) + 1) % modes.size()]
+			persist_all()
+		"toggle_pickup":
+			st["mouse_pickup"] = not mouse_pickup()
+			persist_all()
 		"toggle_shake":
 			st["shake_on"] = not bool(st.get("shake_on", true)); persist_all()
 		"toggle_fs":
@@ -547,14 +601,32 @@ func execute_ui_action(action_id: String) -> void:
 				jump_to_sector(int(action_id.substr(6)))
 
 func _input(ev: InputEvent) -> void:
-	if ev is InputEventMouseMotion:
-		mouse_vp = get_viewport().get_mouse_position()
-	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and ev.pressed:
-		mouse_vp = get_viewport().get_mouse_position()
-		for b in ui_buttons:
-			if (b["rect"] as Rect2).has_point(mouse_vp):
-				execute_ui_action(str(b["id"]))
-				return
+	if ev is InputEventMouseMotion or ev is InputEventMouseButton:
+		mouse_vp = ev.position
+	if ev is InputEventMouseButton and ev.pressed:
+		# 메뉴 버튼을 먼저 소비해야 설정을 닫는 클릭으로 물체까지 던지지 않는다.
+		if ev.button_index == MOUSE_BUTTON_LEFT:
+			for button in ui_buttons:
+				if (button["rect"] as Rect2).has_point(mouse_vp):
+					execute_ui_action(str(button["id"]))
+					return
+		if title_overlay or settings_open or paused or finale_active:
+			return
+		# 반발 조준 중인 클릭은 투척이나 들기로 전달하지 않는다.
+		if rewinding or snap_coyote > 0.0:
+			if ev.button_index == MOUSE_BUTTON_LEFT and snap_input() != "space":
+				_trigger_rewind_snap()
+			return
+		if intro_active and intro_timer < 2.0:
+			return
+		# 버튼을 누른 순간의 소지 상태로 한 동작만 예약한다. 누르고 있어도 반복하지 않는다.
+		if room.active().carry_kind >= 0:
+			if ev.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+				release_aim = aim_direction() if ev.button_index == MOUSE_BUTTON_LEFT else Vector2.ZERO
+				pulse |= World.RELEASE
+		elif mouse_pickup() and ev.button_index == MOUSE_BUTTON_LEFT:
+			pulse |= World.GRIP
+		return
 
 	if not (ev is InputEventKey) or not ev.pressed or ev.echo:
 		return
@@ -596,7 +668,9 @@ func _input(ev: InputEvent) -> void:
 	match code:
 		KEY_SPACE, KEY_W:
 			if rewinding or snap_coyote > 0.0:
-				if _trigger_rewind_snap(): return
+				if code == KEY_SPACE and snap_input() != "mouse":
+					_trigger_rewind_snap()
+				return
 			pulse |= World.JUMP
 		KEY_R:
 			if rewinding:
@@ -625,7 +699,8 @@ func _input(ev: InputEvent) -> void:
 				persisted.clear()
 			_reset(false)
 		KEY_E:
-			pulse |= World.GRIP
+			if not mouse_pickup() and not rewinding and snap_coyote <= 0.0 and room.active().carry_kind < 0:
+				pulse |= World.GRIP
 		KEY_V:
 			vista_zoom_on = not vista_zoom_on
 			mark_learned("vista")
@@ -633,6 +708,7 @@ func _input(ev: InputEvent) -> void:
 		KEY_ENTER:
 			running = true
 
+# 한 번만 실행하는 클릭은 pulse에서 꺼낸다. 이동과 점프는 누르고 있는 동안 매 틱 읽는다.
 func _sample() -> int:
 	var k := pulse
 	pulse = 0
@@ -640,15 +716,15 @@ func _sample() -> int:
 		[KEY_LEFT, World.LEFT], [KEY_A, World.LEFT],
 		[KEY_RIGHT, World.RIGHT], [KEY_D, World.RIGHT],
 		[KEY_SPACE, World.JUMP], [KEY_W, World.JUMP],
-		[KEY_E, World.GRIP],
 		[KEY_DOWN, World.DOWN], [KEY_S, World.DOWN],
-		[KEY_UP, World.UP],
 	]:
 		if Input.is_physical_key_pressed(pair[0]):
 			k |= pair[1]
 	gated &= k
 	return k & (~gated)
 
+# 이전 잔향들의 과거 입력과 현재 플레이어 입력을 같은 틱으로 맞춘다.
+# 되감기 캐시를 재구성할 때도 이 함수를 호출하므로 여기서는 실시간 입력을 읽지 않는다.
 func _advance(mask: int) -> void:
 	var t_now: int = room.tick
 	var inputs := []
@@ -683,6 +759,7 @@ func _prune_dict_after(d: Dictionary, end_tick: int) -> void:
 	for k in to_del:
 		d.erase(k)
 
+# 잘라 내기 전의 미래를 보관해야 Shift+R로 그 미래를 잔향으로 분리할 수 있다.
 func _begin_rewind() -> void:
 	if finale_active:
 		if broken_rewind_flash <= 0.01:
@@ -721,6 +798,7 @@ func _begin_rewind() -> void:
 	else:
 		anchor_active = false
 
+# 고정석을 사용했다면 위치를 고정한다. 그 외에는 공중에서 속도와 횟수 조건을 만족할 때만 추가 조준 시간을 준다.
 func _finish_rewind() -> void:
 	var keep_chrono: Array = rewound_chrono.keys()
 	if anchor_active and anchor_prop_idx >= 0:
@@ -736,8 +814,8 @@ func _finish_rewind() -> void:
 		if not keep_chrono.is_empty():
 			cur_pins[room.tick] = {"chrono_levers": keep_chrono}
 		var act = room.active()
-		if act.foot == World.FREE and rewind_vel.length() >= 210.0 and not act.dead:
-			snap_coyote = 0.22
+		if act.foot == World.FREE and rewind_vel.length() >= World.SNAP_MIN_SPEED and not act.dead and act.air_snaps < World.MAX_AIR_SNAPS:
+			snap_coyote = SNAP_WINDOW
 			snap_coyote_vel = rewind_vel
 			snap_coyote_trail = rewind_trail.duplicate()
 			slowmo_accum = 0.0
@@ -773,13 +851,16 @@ func _apply_live_anchor_pin() -> void:
 func _back() -> void:
 	var min_tick: int = int(cur_spec.get("tick", 0))
 	rewind_elapsed += World.DT
-	var speed_mul: float = lerpf(1.35, 2.0, clampf(rewind_elapsed / 0.28, 0.0, 1.0))
+	# 매번 반올림하면 1.1배가 1배가 된다. 소수 부분을 다음 틱에 넘겨 배속을 보존한다.
+	var ramp := clampf(rewind_elapsed / maxf(World.DT, REWIND_RAMP_SECONDS), 0.0, 1.0)
+	var speed_mul := lerpf(REWIND_START, REWIND_MAX, ramp)
 	rewind_accum += speed_mul
 	var steps: int = int(floorf(rewind_accum))
 	rewind_accum -= float(steps)
 	if steps <= 0:
 		return
 	var end: int = maxi(min_tick, room.tick - steps)
+	# 가장 가까운 과거 스냅샷부터 필요한 구간만 재생하고 같은 구간에서는 캐시를 사용한다.
 	var start: int = end - (end % SNAP_STRIDE)
 	var offset: int = end - start
 	if rewind_cache_start == start and offset >= 0 and offset < rewind_cache.size():
@@ -823,6 +904,7 @@ func _back() -> void:
 		var spd: float = rewind_vel.length() if not anchor_active else 220.0
 		sfx("rewind_tick", 0.68 + clampf(spd / 950.0, 0.0, 1.25), -4.5)
 
+# 물리 계산에서 발생한 사건을 소리와 시각 효과로 변환한다. 과거를 재계산할 때는 호출하지 않는다.
 func _handle_events() -> void:
 	for e in room.events:
 		var kind: String = str(e[0])
@@ -907,6 +989,7 @@ func _handle_events() -> void:
 		if kind in ["bell", "water", "land", "lock", "jump", "cast", "throw_self", "resonance", "bounce", "bounce_pad", "bump", "diverge", "stone", "anvil_drop", "hover_lock", "crumble_crack", "crumble_break", "spike_hit", "snap", "split", "skid", "echo_recoil"]:
 			splash.append([clock, kind, e[1], e[2] if e.size() > 2 else Vector2.ZERO])
 
+# 경계를 충분히 넘은 뒤에만 체크포인트를 바꾼다. 이전 구역의 잔향은 눌림판 위에 남는다.
 func _update_continuous_zone() -> void:
 	if finale_active or room == null:
 		return
@@ -957,6 +1040,13 @@ func _update_continuous_zone() -> void:
 
 	# Fractal-Echo rule: the surviving player is ALWAYS a lantern-less echo!
 	act.has_lantern = false
+	# 인원 배열을 한 명으로 줄이기 전에 물체 쪽의 운반자 번호도 해제한다.
+	# 이전 번호가 남으면 다음 구역에서 물체를 집을 수 없고 발판 무게 계산도 잘못된다.
+	for prop in room.props:
+		if prop.carrier >= 0:
+			prop.carrier = -1
+			prop.foot = World.FREE
+	act.carried_by = -1
 	act.carry_kind = -1
 	act.carry_id = -1
 	room.people = [act]
@@ -976,6 +1066,7 @@ func _update_continuous_zone() -> void:
 	rewind_cache_start = -1
 	frames[0] = room.freeze()
 
+# 일시정지와 연출을 먼저 확인하고, 되감기 또는 정방향 중 하나만 진행한다. 한 틱에 입력 기록은 한 번만 추가한다.
 func _physics_process(_dt: float) -> void:
 	if finale_active:
 		if Input.is_key_pressed(KEY_SHIFT):
@@ -987,7 +1078,9 @@ func _physics_process(_dt: float) -> void:
 		hitstop -= 1; return
 
 	var shift_down: bool = Input.is_key_pressed(KEY_SHIFT)
-	if shift_down:
+	if not shift_down:
+		wait_shift_release = false
+	if shift_down and not wait_shift_release:
 		if not rewinding and room.tick > int(cur_spec.get("tick", 0)):
 			_begin_rewind()
 		if rewinding:
@@ -997,9 +1090,7 @@ func _physics_process(_dt: float) -> void:
 
 	if snap_coyote > 0.0:
 		snap_coyote = maxf(0.0, snap_coyote - World.DT)
-		if Input.is_physical_key_pressed(KEY_SPACE) or Input.is_physical_key_pressed(KEY_W):
-			if _trigger_rewind_snap(): return
-		slowmo_accum += 0.22
+		slowmo_accum += SNAP_SLOWMO
 		if slowmo_accum < 1.0:
 			return
 		slowmo_accum -= 1.0
@@ -1025,8 +1116,14 @@ func _physics_process(_dt: float) -> void:
 	if room.tick % 4 == 0:
 		var act = room.active()
 		cur_trace.append(Vector2(0, 9999) if act.dead else act.p)
+	if mask & World.RELEASE:
+		# 클릭 후 다음 물리 틱 전에 마우스가 움직여도 클릭 시점의 방향을 유지한다.
+		cur_grips[room.tick] = {"aim": release_aim}
 	track.append(mask)
 	_advance(mask)
+	# 추가 조준 시간 중 착지했다면 공중의 낙하 속력을 다시 사용할 수 없다.
+	if snap_coyote > 0.0 and (room.active().foot != World.FREE or room.active().dead):
+		snap_coyote = 0.0
 	_handle_events()
 	_update_continuous_zone()
 

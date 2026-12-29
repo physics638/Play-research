@@ -1,10 +1,21 @@
 extends Node2D
-# AGAIN v11.0 — Unified Continuous Cycles 2.5D Renderer + Dark Gothic Pilgrim
-# - Renders ALL 22 flush non-overlapping zones from ONE unified global World (zero dimmed stubs!)
-# - Smooth C1-continuous 900px crossfade of Cycles backdrops, sky shader, and stone palettes
-# - New dark hooded Pilgrim (res/pilgrim.png) with cracked bone mask, tattered oxblood->ash cloak,
-#   flowing back mantle, frayed multi-strand scarf, gothic iron lantern, and hollow past_husks
-# - Zero neon glows; honest e=0.93 directional recoil tangent; wordless 22-dot Esc scrubber
+# 월드 좌표를 화면으로 옮겨 배경, 물체, 플레이어와 조작 안내를 그린다.
+# ── 조준 표시 조정 ──────────────────────────────────────────────────────
+# 수치는 1600×900 기준 화면 px다. 아래 값을 바꿔도 실제 물리와 사거리는 변하지 않는다.
+# 금색 점 반지름. 점을 더 선명하게 하려면 2.35 → 3.0. 외곽선은 반경을 1.35px 더 크게 그린다.
+# 점의 간격과 예측 시간은 world.gd의 PATH_INTERVAL, PATH_TICKS에서 조정한다.
+const DOT_RADIUS := 2.35
+const DOT_COLOR := Color(1.0, 0.85, 0.48)
+# 반발 화살표는 몸 중심에서 24px 떨어진 곳부터 62px까지 그려 실제 길이는 38px다.
+# 길게 보이려면 끝점만 72로 늘린다. 끝점은 시작점 + 화살촉 길이보다 크게 설정한다.
+const ARROW_START := 24.0
+const ARROW_END := 62.0
+# 화살촉의 길이와 반쪽 폭. 폭을 8 → 10으로 올리면 좌우로 더 벌어진다.
+const ARROW_HEAD := 12.0
+const ARROW_HALF_WIDTH := 8.0
+# 선 두께. 밝은 하늘이나 어두운 배경 모두에서 읽히도록 2배 두께의 어두운 테두리를 먼저 그린다.
+const ARROW_STROKE := 3.5
+const ARROW_COLOR := Color(0.66, 1.0, 1.0)
 
 const Campaigns = preload("res://campaigns.gd")
 const World = preload("res://world.gd")
@@ -690,6 +701,7 @@ func _update_chiaroscuro_lights() -> void:
 	post_mat.set_shader_parameter("grade_tint", (Vector3(1.0, 1.0, 1.0)).lerp(mc_s["grade"], pf_c))
 	post_mat.set_shader_parameter("exposure_mul", lerpf(1.0, float(mc_s["exp"]), pf_c))
 
+# 카메라 위치를 빼고 줌을 적용한 뒤 흔들림을 더한다. 마우스 조준도 이 변환을 공유한다.
 func _to_screen(global_2d: Vector2) -> Vector2:
 	return (global_2d - game.cam_pos) * game.cam_zoom + game.cam_offset
 
@@ -2163,6 +2175,7 @@ func _draw_world_fg(fg: CanvasItem) -> void:
 # ==============================================================================
 # CRISP DEDICATED UI OVERLAY (CanvasLayer 8, ABOVE Chiaroscuro shader!)
 # ==============================================================================
+# 매 프레임 보이는 버튼의 클릭 범위만 다시 등록한다. 설정창이 뜨면 뒤의 게임 버튼은 그리지 않는다.
 func _draw_ui_layer(fg: CanvasItem) -> void:
 	if game == null or game.room == null:
 		return
@@ -2256,6 +2269,7 @@ func _draw_vignette(fg: CanvasItem) -> void:
 		fg.draw_rect(Rect2(float(i) * 17.0, 0.0, 18.0, 900.0), Color(0.01, 0.014, 0.018, a * 0.84))
 		fg.draw_rect(Rect2(1600.0 - float(i + 1) * 17.0, 0.0, 18.0, 900.0), Color(0.01, 0.014, 0.018, a * 0.84))
 
+# 가느다란 회색 선은 과거 이동 기록이다. 반발 방향은 별도의 짧은 하늘색 화살표로 표시한다.
 func _draw_rewind_filament(fg: CanvasItem) -> void:
 	var w: World = game.room
 	if game.rewinding and not game.rewound_backup.is_empty():
@@ -2278,13 +2292,29 @@ func _draw_rewind_filament(fg: CanvasItem) -> void:
 			for pt in b_pts: s_pts.append(_to_screen(pt))
 			fg.draw_polyline(s_pts, Color(IVORY, (1.0 - b_age / 0.65) * 0.34), 1.2, true)
 
+	# 점은 화면 픽셀 기준으로 그린다. 확대율이 바뀌어도 크기가 일정하다.
+	var ink := Color(0.02, 0.035, 0.055, 0.92)
+	if w.active().carry_kind >= 0 and not game.rewinding and game.snap_coyote <= 0.0:
+		var path := w.throw_path(game.aim_direction())
+		for i in path.size():
+			var dot := _to_screen(path[i])
+			var fade := 1.0 - 0.45 * i / path.size()
+			fg.draw_circle(dot, DOT_RADIUS + 1.35, Color(ink, fade), true, -1.0, true)
+			fg.draw_circle(dot, DOT_RADIUS, Color(DOT_COLOR, fade), true, -1.0, true)
+
+	# 반발은 궤적 대신 몸 중심에서 바깥쪽으로 짧은 화살표만 표시한다.
+	# 밝은 배경에서도 보이도록 어두운 외곽선을 먼저 그린다.
 	var snap_v: Vector2 = game.current_snap_candidate()
-	if snap_v != Vector2.ZERO and (game.rewinding or game.snap_coyote > 0.0):
-		var origin_p: Vector2 = _to_screen(w.active().p - Vector2(0, 34))
-		var dir_n: Vector2 = snap_v.normalized()
-		var v_len: float = clampf(snap_v.length() * 0.095, 22.0, 96.0)
-		fg.draw_line(origin_p, origin_p + dir_n * v_len, Color(IVORY, 0.56), 1.5, true)
-		_diamond(fg, origin_p + dir_n * v_len, 2.8, Color(IVORY, 0.62), false)
+	if snap_v != Vector2.ZERO:
+		var origin := _to_screen(w.active().p - Vector2(0, 34))
+		var dir := snap_v.normalized()
+		var tip := origin + dir * ARROW_END
+		var wing := dir.orthogonal() * ARROW_HALF_WIDTH
+		var base := tip - dir * ARROW_HEAD
+		for width in [ARROW_STROKE * 2.0, ARROW_STROKE]:
+			var color := ink if width > ARROW_STROKE else ARROW_COLOR
+			fg.draw_line(origin + dir * ARROW_START, tip, color, width, true)
+			fg.draw_polyline(PackedVector2Array([base + wing, tip, base - wing]), color, width, true)
 
 func _key_glyph(fg: CanvasItem, pos: Vector2, key_lbl: String, alpha_scale := 1.0) -> void:
 	var p := Vector2(clampf(pos.x, 48.0, 1552.0), clampf(pos.y, 48.0, 852.0))
@@ -2304,7 +2334,7 @@ func _draw_diegetic_key_hints(fg: CanvasItem) -> void:
 	var a_scr: Vector2 = _to_screen(a.p)
 	if game.rewinding or game.snap_coyote > 0.0:
 		if game.current_snap_candidate() != Vector2.ZERO and not bool(game.learned.get("snap", false)):
-			_key_glyph(fg, a_scr + Vector2(46, -82), "Space", 1.05)
+			_key_glyph(fg, a_scr + Vector2(0, -126), game.SNAP_LABELS[game.snap_input()], 1.05)
 		if game.rewinding and not game.anchor_active and game.attempts.size() < 3 and not bool(game.learned.get("split", false)) and not game.rewound_backup.is_empty():
 			var f_trace: Array = game.rewound_backup.get("trace", [])
 			var s_idx: int = maxi(0, int(w.tick / 4))
@@ -2317,14 +2347,15 @@ func _draw_diegetic_key_hints(fg: CanvasItem) -> void:
 				_key_glyph(fg, _to_screen(fp_last - Vector2(0, 88)), "R", 1.0)
 		return
 	if game.running and not a.dead:
+		var pickup_label := "좌클릭" if game.mouse_pickup() else "E"
 		var gr: Array = w.can_grab_hint(w.people.size() - 1)
 		if gr[0] == 2 and not bool(game.learned.get("lever", false)):
-			_key_glyph(fg, _to_screen(Vector2(w.levers[gr[1]].x, w.levers[gr[1]].y - 74)), "E")
+			_key_glyph(fg, _to_screen(Vector2(w.levers[gr[1]].x, w.levers[gr[1]].y - 74)), pickup_label)
 		elif gr[0] == 0 and not bool(game.learned.get("grab", false)):
 			var pr = w.props[gr[1]]
-			_key_glyph(fg, _to_screen(Vector2(pr.p.x, pr.p.y - pr.h - 24)), "E")
+			_key_glyph(fg, _to_screen(Vector2(pr.p.x, pr.p.y - pr.h - 24)), pickup_label)
 		elif gr[0] == 1 and not bool(game.learned.get("grab_self", false)):
-			_key_glyph(fg, _to_screen(Vector2(w.people[gr[1]].p.x, w.people[gr[1]].p.y - 92)), "E")
+			_key_glyph(fg, _to_screen(Vector2(w.people[gr[1]].p.x, w.people[gr[1]].p.y - 92)), pickup_label)
 	if a.dead:
 		_key_glyph(fg, a_scr + Vector2(0, -88), "Shift" if not bool(game.learned.get("rewind", false)) else "R", 1.05)
 		return
@@ -2424,6 +2455,7 @@ func _draw_volume_bar(fg: CanvasItem, y: float, label: String, val: float, id_dn
 	game.ui_buttons.append({"id": id_up, "rect": up_r})
 	_txt(fg, 1026, y + 6, "+", 22, BRASS_HI if up_r.has_point(game.mouse_vp) else MUTED)
 
+# 각 버튼 ID는 room.gd의 execute_ui_action과 연결된다. 표시 문구는 저장된 현재 선택을 읽어 그린다.
 func _draw_settings_modal(fg: CanvasItem) -> void:
 	fg.draw_rect(Rect2(0, 0, 1600, 900), Color(0.012, 0.016, 0.022, 0.90), true)
 	_txt(fg, 800, 208, "설  정", 36, IVORY)
@@ -2433,5 +2465,8 @@ func _draw_settings_modal(fg: CanvasItem) -> void:
 	_draw_volume_bar(fg, 386.0, "배경음", float(st.get("bgm_vol", 0.90)), "bgm_down", "bgm_up")
 	_hairline_link(fg, "toggle_shake", Vector2(800, 456), "화면 흔들림  ·  " + ("켜짐" if bool(st.get("shake_on", true)) else "꺼짐"), false, 280.0, 19)
 	_hairline_link(fg, "toggle_fs", Vector2(800, 518), "전체 화면  ·  " + ("켜짐" if get_window().mode == Window.MODE_FULLSCREEN else "꺼짐"), false, 280.0, 19)
-	_hairline_link(fg, "reset_progress", Vector2(800, 580), "한 번 더 눌러 초기화 확정" if game.confirm_reset_save else "전체 기록 초기화", false, 280.0, 18)
-	_hairline_link(fg, "close_settings", Vector2(800, 668), "돌아가기", true, 160.0, 20)
+	_hairline_link(fg, "toggle_pickup", Vector2(800, 580), "들기 / 레버  ·  " + ("마우스 좌클릭" if game.mouse_pickup() else "E 키"), false, 340.0, 19)
+	_hairline_link(fg, "toggle_snap", Vector2(800, 640), "되감기 반발  ·  " + game.SNAP_LABELS[game.snap_input()], false, 360.0, 19)
+	_txt(fg, 800, 689, "마우스 조준   ·   좌클릭 던지기   ·   우클릭 내려놓기", 16, MUTED)
+	_hairline_link(fg, "reset_progress", Vector2(800, 745), "한 번 더 눌러 초기화 확정" if game.confirm_reset_save else "전체 기록 초기화", false, 280.0, 18)
+	_hairline_link(fg, "close_settings", Vector2(800, 810), "돌아가기", true, 160.0, 20)

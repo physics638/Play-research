@@ -1,11 +1,7 @@
 extends RefCounted
-# AGAIN v11.0 — True Single Unified Continuous Global World (120Hz Deterministic)
-# - ALL 22 non-overlapping flush zones live simultaneously inside ONE World instance!
-# - ZERO room-boundary wall clamping: walk freely forward AND backward across every seam.
-# - Namespaced channels ("zi:A"), per-zone Pulleys, 4 Great Bell landmarks (5, 10, 16, 21),
-#   and latched solved gates for seamless backtracking.
-# - Pure mechanical energy conservation (e = 0.93) on Shift+Space.
-# - Spatial culling keeps 120Hz simulation fast across the entire 22-zone ring.
+# 물리 시뮬레이션 전용. 화면 좌표와 실제 키 상태는 room.gd에서만 읽는다.
+# 120Hz마다 step에 같은 입력과 조준 기록을 주면 잔향과 되감기도 같은 궤적을 따른다.
+# 위치 p는 발밑 중심, 속도 v는 px/s다. 화면 아래가 +Y라서 위로 던질 때 v.y는 음수다.
 
 const Campaigns = preload("res://campaigns.gd")
 
@@ -18,13 +14,46 @@ const PROP_BASE := 200
 const PERSON_BASE := 600
 const WATER_SURF := 900
 
+# 기본 중력(px/s²). 값을 키우면 점프와 투척 모두 더 빨리 떨어진다.
+# 던지기만 더 멀리 보내려면 중력 대신 아래 PROP_THROW_SPEED를 조정한다.
 const G_BASE := 1700.0
 const LEFT := 1
 const RIGHT := 2
 const JUMP := 4
 const GRIP := 8
 const DOWN := 16
-const UP := 32
+# 한 틱의 입력은 1바이트다. 빈손의 GRIP과 운반 중 RELEASE를 구분해야
+# 잔향이 과거와 다른 물체를 잡았을 때 던지기 입력으로 새 물체를 줍지 않는다.
+const RELEASE := 32
+
+# 던지기 조절값 (px/s). 물체별 배율은 아래 Prop._init의 throw_scale에서 조정한다.
+# 상자는 1배, 모루는 0.72배다. 잔향은 16구역의 높은 발판에 닿도록 별도로 설정한다.
+# 예를 들어 640 → 700으로 바꾸면 제자리에서 던지는 상자는 초당 60px 더 빠르다.
+const PROP_THROW_SPEED := 640.0
+# 사람(잔향)은 이 속도를 사용한다. 낮추면 16구역의 210px 높이 발판 도달 여부를 다시 확인한다.
+const ECHO_THROW_SPEED := 868.0
+# 달리는 속도 중 조준 방향 성분의 56%만 더한다. 0이면 제자리와 달리기 사거리가 같다.
+# 예시로 오른쪽으로 300px/s로 달리며 오른쪽으로 던지면 300 × 0.56 = 168px/s가 추가된다.
+# 수직 또는 달리기 반대 방향은 보너스가 없다. 달리기 효과가 너무 강하면 0.40으로 낮춘다.
+const RUN_TRANSFER := 0.56
+# 부유체는 이 틱 수가 지나면 공중에 멈춘다. 41 / 120 ≈ 0.34초.
+const HOVER_TICKS := 41
+
+# 점선 길이는 최대 90틱(0.75초)이다. 지형을 만나면 그 전에 종료한다.
+# 간격은 1 이상의 정수다. 3이면 0.025초마다 한 점, 6이면 점 수와 계산량이 절반이다.
+const PATH_TICKS := 90
+const PATH_INTERVAL := 3
+
+# 반발 조절값. 속도가 210px/s 미만이면 정지 상태에서 힘을 만들어낼 수 없다.
+# 걷다가 너무 쉽게 발동되면 260으로 올린다. 더 느린 움직임도 허용하려면 180으로 낮춘다.
+const SNAP_MIN_SPEED := 210.0
+# 반발 순간은 항상 입력 속력의 100%를 유지한다. 두 번째부터 상승 중에만
+# 추가 공기 저항을 준다. 초당 감쇠율이 1.6이면 0.25초 뒤 위쪽 속도는 중력 제외
+# 2회째 약 67%, 3회째 약 45%가 남는다. 0이면 횟수 제한만 적용된다.
+const REPEAT_SNAP_DRAG := 1.6
+# 낙하로 다시 가속하거나 수평 달리기 속도를 위로 바꿔도 착지 전에는 세 번까지다.
+# 1이면 착지 전 추가 반발이 금지된다. 0이면 첫 반발도 불가능해진다.
+const MAX_AIR_SNAPS := 3
 
 const CULL_DIST := 2600.0
 const SECTORS = Campaigns.SECTORS
@@ -78,6 +107,7 @@ class Body:
 	var diverge_tick := -999
 	var ghost_p := Vector2.ZERO
 	var thrown_air := false
+	var air_snaps := 0
 	var snap_flash := 0.0
 	var skid_cd := 0
 	var grip_anim := 0.0
@@ -363,6 +393,7 @@ var striker := -1
 var finale_completed := false
 var events := []
 
+# 구역별 로컬 좌표를 월드 좌표로 변환한다. 채널 이름 앞에는 구역 번호를 붙여 다른 방의 A와 구분한다.
 func _init(n := 1, focus_zone := 0, persisted := {}, traces := [], specs := [], latched_zones := {}, past_husks_in := []):
 	active_zone = clampi(focus_zone, 0, SECTORS.size() - 1)
 	cfg = SECTORS[active_zone]
@@ -710,19 +741,12 @@ func stillstone_anchor_idx(person_idx: int) -> int:
 			return p_idx
 	return -1
 
-# Pure mechanical energy conservation (e = 0.93 -> ~13.51% KE loss per flip)
-static func compute_snap_velocity(rewind_vel: Vector2, steer_dir := 0) -> Vector2:
-	var mag: float = rewind_vel.length()
-	if mag < 210.0:
+# 조준 거리는 힘에 영향을 주지 않는다. 미리보기와 실제 발사 모두 이 계산을 쓴다.
+static func compute_snap_velocity(rewind_vel: Vector2, aim: Vector2, used := 0) -> Vector2:
+	var speed := rewind_vel.length()
+	if speed < SNAP_MIN_SPEED or used >= MAX_AIR_SNAPS:
 		return Vector2.ZERO
-	var max_out: float = mag * 0.93
-	if steer_dir == 0:
-		return rewind_vel * 0.93
-	var target_vx: float = minf(max_out * 0.64, maxf(absf(rewind_vel.x) * 0.93, max_out * 0.50))
-	var vx: float = float(steer_dir) * target_vx
-	var rem_sq: float = maxf(0.0, max_out * max_out - vx * vx)
-	var vy: float = (signf(rewind_vel.y) * sqrt(rem_sq)) if absf(rewind_vel.y) > 1.0 else 0.0
-	return Vector2(vx, vy)
+	return aim.normalized() * speed
 
 func _ledges_near(x: float, y: float) -> Array:
 	var zi: int = zone_at(Vector2(x, y))
@@ -858,6 +882,7 @@ func _pulley_for_lift(lift_id: int) -> Pulley:
 		return pulleys[pi]
 	return null
 
+# 도르래 양쪽에 실린 하중 차이로 이동량을 갱신한다. 위에 얹힌 물체도 load_on을 통해 포함한다.
 func weight() -> void:
 	for pu_i in pulleys.size():
 		var pu: Pulley = pulleys[pu_i]
@@ -889,6 +914,7 @@ func weight() -> void:
 				events.append(["lock", Vector2(pu.centre_x(1), pu.surface_y(1, pu.travel))])
 			pu.speed = 0.0
 
+# 발판과 레버의 상태를 읽어 문을 갱신한다. 입력 채널은 channel_active에서 조합한다.
 func update_mechanisms() -> void:
 	for ci in crumbles.size():
 		var cr: Crumble = crumbles[ci]
@@ -1063,6 +1089,7 @@ func land_prop(idx: int) -> void:
 	if not (is_phase_buoyant_at(pr.p) and pr.mass < 0.50 and pr.kind != "hover"):
 		pr.strained = false
 
+# 운반 중에는 운반자가 위치를 정한다. 놓인 물체만 중력, 바람, 수면과 충돌을 계산한다.
 func process_prop(idx: int) -> void:
 	var pr: Prop = props[idx]
 	if pr.carrier >= 0 or pr.dead:
@@ -1176,6 +1203,7 @@ func process_prop(idx: int) -> void:
 	pr.angle += pr.spin * DT
 	land_prop(idx)
 
+# 이전 발 위치와 현재 발 위치 사이의 지지면을 찾는다. 발판을 통과하는 동안에는 ignore를 확인한다.
 func land_person(i: int) -> void:
 	var o: Body = people[i]
 	var w := 16.0
@@ -1254,6 +1282,7 @@ func land_person(i: int) -> void:
 			events.append(["land", Vector2(o.p.x, ground)])
 			o.squash = 1.0
 		o.foot = foot
+		o.air_snaps = 0  # 발판에 실제로 착지할 때만 회복한다. 점프대 반동은 제외한다.
 		o.thrown_air = false
 		o.p.y = ground
 		o.v.y = 0.0
@@ -1273,6 +1302,7 @@ func land_person(i: int) -> void:
 		o.dead = true; o.foot = FREE
 		events.append(["water", o.p])
 
+# 몸 중심에서 가까운 레버(2), 물체(0), 잔향(1)을 찾는다. 잔향 재생 시 원래 집었던 종류를 우선한다.
 func find_grabbable(i: int, intent := {}) -> Array:
 	var o: Body = people[i]
 	if o.dead or not o.spawned or o.carried_by >= 0 or o.carry_kind >= 0:
@@ -1281,6 +1311,7 @@ func find_grabbable(i: int, intent := {}) -> Array:
 	var want_prop: String = str(intent.get("prop_kind", "")) if not intent.is_empty() else ""
 	var best_kind := -1
 	var best_id := -1
+	# 거리 단위는 px다. 종류별 d 제한과 이 초기 상한을 함께 바꿔야 탐색 범위가 넓어진다.
 	var best_dist := 104.0
 	var is_live: bool = (i == people.size() - 1)
 	var center: Vector2 = o.p - Vector2(0, 34)
@@ -1317,44 +1348,90 @@ func find_grabbable(i: int, intent := {}) -> Array:
 func can_grab_hint(i: int) -> Array:
 	return find_grabbable(i)
 
-func grip(i: int, k: int, intent := {}) -> void:
+# 달리는 방향과 마우스가 반대면 보너스는 0이다. 속도 벡터를 통째로 더하면
+# 위를 조준해도 옆으로 빗나가므로 방향은 유지하고 크기만 늘린다.
+static func throw_velocity(aim: Vector2, base_speed: float, run_x: float) -> Vector2:
+	var direction := aim.normalized()
+	return direction * (base_speed + maxf(0.0, run_x * direction.x) * RUN_TRANSFER)
+
+# 출발점은 물체의 아래쪽 중심이다. 조준선과 실제 투척 모두 같은 벽 보정을 거친다.
+func release_position(o: Body, face: int, toss: bool) -> Vector2:
+	if o.carry_kind == 0:
+		var pr: Prop = props[o.carry_id]
+		return clamp_wall(o.p + Vector2(52.0 * face, -(64.0 if toss else 14.0)), pr.w, pr.h, o.p.y, 0.0, true)
+	return clamp_wall(o.p + Vector2(46.0 * face, -(64.0 if toss else 10.0)), 16.0, 64.0, o.p.y)
+
+# 조준 중에는 실제 월드를 진행시키지 않는다. 현재의 바람과 중력으로 3틱씩 예측하고
+# 첫 지형 충돌 또는 부유체 정지 직전까지만 그린다. 움직이는 물체와의 충돌은 제외한다.
+func throw_path(aim: Vector2) -> PackedVector2Array:
+	var o := active()
+	var points := PackedVector2Array()
+	if o.carry_kind < 0:
+		return points
+	var pr: Prop = props[o.carry_id] if o.carry_kind == 0 else null
+	var w := pr.w if pr else 16.0
+	var h := pr.h if pr else 64.0
+	var face := o.face if is_zero_approx(aim.x) else int(signf(aim.x))
+	var pos := release_position(o, face, true)
+	var v := throw_velocity(aim, PROP_THROW_SPEED * pr.throw_scale if pr else ECHO_THROW_SPEED, o.v.x)
+	var ticks := HOVER_TICKS if pr and pr.kind == "hover" else PATH_TICKS
+	const STEP := PATH_INTERVAL * DT
+	for t in range(PATH_INTERVAL, ticks, PATH_INTERVAL):
+		var wind := monsoon_wind_at(pos)
+		if pr:
+			v.x = move_toward(v.x, 0.0, 28.0 * STEP)
+			wind *= pr.wind_scale * 1.45
+		v.x += wind * STEP
+		var g := gravity_at(pos)
+		# 실제 물리는 속도를 먼저 갱신한 뒤 이동한다. 여러 틱을 합칠 때 DT를 더해 이 순서를 맞춘다.
+		var next := pos + v * STEP + Vector2.DOWN * (0.5 * g * STEP * (STEP + DT))
+		v.y += g * STEP
+		if next.y >= floor_at(next.x, w, pos.y) or clamp_wall(next, w, h, pos.y, v.y, pr != null) != next:
+			break
+		points.append(next - Vector2(0, h * 0.5))
+		pos = next
+	return points
+
+# 좌클릭은 클릭 순간의 방향, 우클릭은 영벡터를 전달한다. 양쪽 모두 운반 관계를 해제한다.
+func release_carry(i: int, aim: Vector2) -> void:
 	var o: Body = people[i]
-	if o.carry_kind >= 0:
-		o.grip_anim = 1.0
-		var toss: bool = (k & (LEFT | RIGHT | UP)) != 0 and not (k & DOWN)
-		if o.carry_kind == 0:
-			var pr: Prop = props[o.carry_id]
-			pr.carrier = -1
-			pr.p = clamp_wall(o.p + Vector2(52.0 * o.face, -(64.0 if toss else 14.0)), pr.w, pr.h, o.p.y, 0.0, true)
-			pr.last = pr.p; pr.v = Vector2.ZERO; pr.hover_locked = false; pr.hover_timer = 0
-			if toss:
-				var sx: float = (210.0 if (k & UP) else 445.0) * pr.throw_scale
-				var sy: float = (-680.0 if (k & UP) else -455.0) * pr.throw_scale
-				pr.v = Vector2(o.face * sx + o.v.x * 0.56, sy + minf(0.0, o.v.y) * 0.42)
-				pr.spin = o.face * 4.2
-				if pr.kind == "hover":
-					pr.hover_timer = 41
-					pr.v = Vector2(o.face * sx * 0.92 + o.v.x * 0.45, (-540.0 if (k & UP) else -220.0))
-			pr.foot = FREE
-			events.append(["cast", pr.p])
-		else:
-			var b: Body = people[o.carry_id]
-			b.carried_by = -1
-			b.p = clamp_wall(o.p + Vector2(46.0 * o.face, -(64.0 if toss else 10.0)), 16.0, 64.0, o.p.y)
-			b.last = b.p; b.foot = FREE
-			if toss:
-				var g_arc: float = clampf(sqrt(gravity_at(o.p) / G_BASE), 0.78, 1.0)
-				if k & UP:
-					b.v = Vector2(o.face * 235.0 + o.v.x * 0.55, -835.0 * g_arc + minf(0.0, o.v.y) * 0.45)
-				else:
-					b.v = Vector2(o.face * 560.0 + o.v.x * 0.55, -595.0 * g_arc + minf(0.0, o.v.y) * 0.45)
-				b.thrown_air = true; b.squash = 0.85
-				events.append(["throw_self", b.p])
-			else:
-				b.v = Vector2(o.face * 65.0, -75.0)
-				events.append(["cast", b.p])
-		o.carry_kind = -1; o.carry_id = -1
+	if o.carry_kind < 0:
+		return
+	o.grip_anim = 1.0
+	var toss := aim != Vector2.ZERO
+	if not is_zero_approx(aim.x):
+		o.face = 1 if aim.x > 0 else -1
+	if o.carry_kind == 0:
+		var pr: Prop = props[o.carry_id]
+		pr.carrier = -1
+		pr.p = release_position(o, o.face, toss)
+		pr.last = pr.p
+		pr.v = throw_velocity(aim, PROP_THROW_SPEED * pr.throw_scale, o.v.x)
+		pr.hover_locked = false
+		pr.hover_timer = HOVER_TICKS if toss and pr.kind == "hover" else 0
+		pr.spin = o.face * 4.2 if toss else 0.0
+		pr.foot = FREE
+		events.append(["cast", pr.p])
 	else:
+		var b: Body = people[o.carry_id]
+		b.carried_by = -1
+		b.p = release_position(o, o.face, toss)
+		b.last = b.p
+		b.foot = FREE
+		if toss:
+			b.v = throw_velocity(aim, ECHO_THROW_SPEED, o.v.x)
+			b.thrown_air = true
+			b.squash = 0.85
+			events.append(["throw_self", b.p])
+		else:
+			b.v = Vector2(o.face * 65.0, -75.0)
+			events.append(["cast", b.p])
+	o.carry_kind = -1
+	o.carry_id = -1
+
+func grip(i: int, intent := {}) -> void:
+	var o: Body = people[i]
+	if o.carry_kind < 0:
 		var target: Array = find_grabbable(i, intent)
 		if target[0] >= 0:
 			o.grip_anim = 1.0
@@ -1386,6 +1463,10 @@ func apply_snap(i: int, snap_v: Vector2) -> void:
 	var o: Body = people[i]
 	if o.dead or not o.spawned or o.carried_by >= 0:
 		return
+	# 발동 시점의 속력을 보존한다. 연속 사용의 저항은 move_body에서 상승 중에만 적용한다.
+	if o.air_snaps >= MAX_AIR_SNAPS or snap_v == Vector2.ZERO:
+		return
+	o.air_snaps += 1
 	o.v = snap_v; o.foot = FREE; o.grace = 0; o.buffer = 0
 	o.thrown_air = true; o.squash = 1.0; o.snap_flash = 1.0
 	for pr in props:
@@ -1394,6 +1475,7 @@ func apply_snap(i: int, snap_v: Vector2) -> void:
 			pr.v = -pr.v * 0.96; pr.foot = FREE; pr.squash = 1.0
 	events.append(["snap", o.p - Vector2(0, 32), snap_v])
 
+# 생성 대기 → 운반 탈출 → 입력 → 점프와 가속 → 충돌과 착지 순으로 한 사람을 갱신한다.
 func move_body(i: int, k: int, grip_intent := {}) -> void:
 	var o: Body = people[i]
 	if not o.spawned:
@@ -1447,8 +1529,10 @@ func move_body(i: int, k: int, grip_intent := {}) -> void:
 			o.skid_cd = 18
 			events.append(["skid", o.p])
 		o.face = dir
-	if press & GRIP:
-		grip(i, k, grip_intent)
+	if k & RELEASE:
+		release_carry(i, grip_intent.get("aim", Vector2.ZERO))
+	elif press & GRIP:
+		grip(i, grip_intent)
 	o.crouch = (k & DOWN) != 0 and o.foot != FREE and o.carry_kind < 0
 	if o.foot != FREE: o.grace = 14
 	else: o.grace = maxi(0, o.grace - 1)
@@ -1467,6 +1551,7 @@ func move_body(i: int, k: int, grip_intent := {}) -> void:
 				var pu: Pulley = _pulley_for_lift(support)
 				if pu != null:
 					lift_boost = minf(0.0, pu.speed if (support % 2 == 0) else -pu.speed)
+			# 위쪽은 음수다. -775 → -820이면 빈손 점프가 높아진다. 운반 중에는 아래 값으로 덮어쓴다.
 			var base_jump := -775.0
 			if o.carry_kind == 0:
 				var pk: String = props[o.carry_id].kind
@@ -1488,6 +1573,7 @@ func move_body(i: int, k: int, grip_intent := {}) -> void:
 		o.v.y *= 0.79
 	o.prev = k
 
+	# 수평 최고 속도(px/s). 물체를 들면 종류별로 느려져 달리기 투척의 보너스도 작아진다.
 	var max_spd: float = 375.0 * (1.22 if is_dilate_surge_at(o.p) else 1.0)
 	if o.crouch: max_spd = 95.0
 	elif o.carry_kind == 0:
@@ -1539,6 +1625,9 @@ func move_body(i: int, k: int, grip_intent := {}) -> void:
 			if i == people.size() - 1 and absf(o.v.x) > 45.0:
 				events.append(["step", o.p])
 
+	# 실제 경과 시간에 맞춰 감쇠한다. 하강과 일반 점프에는 이 저항이 없다.
+	if o.air_snaps > 1 and o.v.y < 0.0:
+		o.v.y *= exp(-REPEAT_SNAP_DRAG * (o.air_snaps - 1) * DT)
 	o.v.y += gravity_at(o.p) * DT
 	# Holding DOWN inside an ascent chimney smoothly descends back down to the lower cavern!
 	if in_updraft(o.p) and (k & DOWN) == 0:
@@ -1651,6 +1740,7 @@ func check_objectives() -> void:
 				bo.seal_gate.latched = true
 				events.append(["seal_break", Vector2(bo.seal_gate.x + bo.seal_gate.w * 0.5, bo.seal_gate.y + bo.seal_gate.h * 0.5)])
 
+# 배열의 앞쪽은 과거 잔향, 마지막은 플레이어다. 반발을 먼저 적용하고 일반 이동과 고정점 보정을 수행한다.
 func step(inputs: Array, snaps := [], pins := [], grips := []) -> void:
 	if finale_completed:
 		return
@@ -1715,11 +1805,12 @@ func export_persisted() -> Dictionary:
 			out[pr.persist_key] = pr.p
 	return out
 
+# 되감기용 물리 상태를 값 배열로 복사한다. 필드를 추가할 때는 restore의 같은 번호도 함께 수정한다.
 func freeze() -> Array:
 	var s := [tick, win, striker, finale_completed, active_zone, cycle, master_released]
 	var pb := []
 	for a in people:
-		pb.append([a.p, a.v, a.last, a.foot, a.dead, a.spawned, a.face, a.prev, a.buffer, a.grace, a.squash, a.walk, a.last_step_i, a.ignore, a.carry_kind, a.carry_id, a.carried_by, a.crouch, a.jump_age, a.bump_cd, a.has_lantern, a.diverged, a.diverge_tick, a.ghost_p, a.thrown_air, a.snap_flash, a.skid_cd])
+		pb.append([a.p, a.v, a.last, a.foot, a.dead, a.spawned, a.face, a.prev, a.buffer, a.grace, a.squash, a.walk, a.last_step_i, a.ignore, a.carry_kind, a.carry_id, a.carried_by, a.crouch, a.jump_age, a.bump_cd, a.has_lantern, a.diverged, a.diverge_tick, a.ghost_p, a.thrown_air, a.snap_flash, a.skid_cd, a.air_snaps])
 	var prb := []
 	for pr in props:
 		prb.append([pr.p, pr.v, pr.last, pr.foot, pr.dead, pr.carrier, pr.spin, pr.angle, pr.squash, pr.strained, pr.hover_timer, pr.hover_locked])
@@ -1748,6 +1839,7 @@ func freeze() -> Array:
 		bob.append([bo.broken, bo.hit_tick, sg_o, sg_l])
 	return [s, pb, prb, crb, plb, lvb, gtb, bpb, pub, bob]
 
+# 이미 생성된 객체에 저장값만 복원한다. 반발 횟수도 되돌려 같은 시점의 남은 횟수를 유지한다.
 func restore(frame: Array) -> void:
 	var s: Array = frame[0]
 	tick = s[0]; win = s[1]; striker = s[2]; finale_completed = bool(s[3])
@@ -1764,7 +1856,7 @@ func restore(frame: Array) -> void:
 		a.last_step_i = b[12]; a.ignore = b[13]; a.carry_kind = b[14]; a.carry_id = b[15]; a.carried_by = b[16]
 		a.crouch = b[17]; a.jump_age = b[18]; a.bump_cd = b[19]; a.has_lantern = b[20]
 		a.diverged = b[21]; a.diverge_tick = b[22]; a.ghost_p = b[23]; a.thrown_air = b[24]
-		a.snap_flash = b[25]; a.skid_cd = b[26]
+		a.snap_flash = b[25]; a.skid_cd = b[26]; a.air_snaps = b[27]
 	for i in props.size():
 		var pr: Prop = props[i]
 		var d: Array = frame[2][i]

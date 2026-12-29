@@ -14,6 +14,9 @@ static func load_save() -> Dictionary:
 			"sfx_vol": 0.95,
 			"bgm_vol": 0.90,
 			"shake_on": true,
+			# 이전 저장 파일에 이 항목이 없으면 좌클릭으로 시작한다. false는 E 키다.
+			"mouse_pickup": true,
+			"snap_input": "both",
 			"fullscreen": false,
 		},
 	}
@@ -46,6 +49,7 @@ static func load_save() -> Dictionary:
 			bst[sk] = st[sk]
 	return base
 
+# 진행도와 환경 설정만 디스크에 남긴다. 매 틱의 되감기 기록은 현재 플레이에만 사용한다.
 static func write_save(data: Dictionary) -> void:
 	var unl: int = clampi(int(data.get("unlocked_sector", 0)), 0, MAX_SECTOR)
 	var cur: int = clampi(int(data.get("current_sector", 0)), 0, unl)

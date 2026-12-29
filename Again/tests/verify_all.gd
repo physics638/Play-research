@@ -26,6 +26,144 @@ func wav_peak(stream: AudioStream) -> int:
 func _initialize() -> void:
 	call_deferred("run_all")
 
+# 실제 room 입력 경로를 사용한다. 첫 클릭과 투척 사이에 카메라를 움직여도 클릭 시점의 방향을 쓴다.
+func click(main, at: Vector2, button := MOUSE_BUTTON_LEFT) -> void:
+	var event := InputEventMouseButton.new()
+	event.position = at
+	event.button_index = button
+	event.pressed = true
+	main._input(event)
+
+func press(main, key: Key) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = key
+	event.pressed = true
+	main._input(event)
+
+func verify_controls(main) -> void:
+	main.unlocked_sector = 24
+	main.jump_to_sector(1)
+	main.ui_buttons.clear()
+	var actor = main.room.active()
+	actor.p = World.zone_origin(1) + Vector2(1090, 700)
+	actor.last = actor.p
+	actor.v.x = 280
+	main._snap_camera()
+	var crate = main.room.zone_props(1)[0]
+	var center: Vector2 = main.paint._to_screen(actor.p - Vector2(0, 34))
+	press(main, KEY_E)
+	check(main.pulse == 0, "Default pickup ignores E")
+	click(main, center + Vector2.RIGHT * 60)
+	main._physics_process(World.DT)
+	check(actor.carry_kind == 0 and crate.carrier == 0, "First click while running only picks up")
+	center = main.paint._to_screen(actor.p - Vector2(0, 34))
+	var aim := Vector2(1, -0.45).normalized()
+	var dots: PackedVector2Array = main.room.throw_path(aim)
+	var expected := World.throw_velocity(aim, World.PROP_THROW_SPEED, actor.v.x)
+	var before: Array = main.room.freeze()
+	var tick: int = main.room.tick
+	click(main, center + aim * 250)
+	main.mouse_vp = center - aim * 250
+	main._physics_process(World.DT)
+	check(actor.carry_kind == -1 and crate.v.is_equal_approx(expected) and crate.v.length() > World.PROP_THROW_SPEED, "Running throw locks click angle and gains speed")
+	var max_error := 0.0
+	for dot in dots:
+		for t in World.PATH_INTERVAL:
+			main.room.step([0])
+		max_error = maxf(max_error, dot.distance_to(crate.p - Vector2(0, crate.h * 0.5)))
+	check(dots.size() >= 10 and max_error < 1.0, "Preview vs crate flight %d dots, max error %.2f px" % [dots.size(), max_error])
+	main.room.restore(before)
+	main._advance(main.track[tick])
+	check(crate.v.is_equal_approx(expected), "Replay uses recorded aim even after cursor moves")
+
+	main.jump_to_sector(1)
+	main.execute_ui_action("toggle_pickup")
+	actor = main.room.active()
+	actor.p = World.zone_origin(1) + Vector2(1090, 700)
+	actor.last = actor.p
+	click(main, center)
+	check(main.pulse == 0 and not SaveData.load_save().settings.mouse_pickup, "E pickup persists and ignores empty-hand click")
+	press(main, KEY_E)
+	main._physics_process(World.DT)
+	click(main, center + Vector2.LEFT * 250)
+	main._physics_process(World.DT)
+	check(main.room.zone_props(1)[0].v.x < 0 and actor.carry_kind == -1, "E pickup and left-click throw")
+	main.execute_ui_action("toggle_pickup")
+
+	# 운반 중 메뉴를 조작하거나 반발하면 상자가 손에 남아 있어야 한다.
+	main.jump_to_sector(1)
+	actor = main.room.active()
+	actor.p = World.zone_origin(1) + Vector2(1090, 700)
+	actor.last = actor.p
+	click(main, center)
+	main._physics_process(World.DT)
+	main.execute_ui_action("open_pause")
+	click(main, center)
+	check(main.pulse == 0 and actor.carry_kind == 0, "Paused click cannot throw")
+	main.execute_ui_action("pause_resume")
+	actor.foot = World.FREE
+	actor.p.y -= 80
+	actor.v = Vector2(0, 475)
+	main._begin_rewind()
+	main._finish_rewind()
+	click(main, main.paint._to_screen(actor.p) + Vector2(0, -200))
+	check(actor.carry_kind == 0 and main.cur_snaps.has(1) and main.pulse == 0, "Snap window takes priority over throw")
+	click(main, center, MOUSE_BUTTON_RIGHT)
+	main.hitstop = 0
+	main._physics_process(World.DT)
+	check(actor.carry_kind == -1 and main.room.zone_props(1)[0].v == Vector2.ZERO, "Right click sets crate down without launch velocity")
+
+	for mode in ["both", "space", "mouse"]:
+		main.jump_to_sector(1)
+		actor = main.room.active()
+		actor.p = World.zone_origin(1) + Vector2(580, 850)
+		actor.v = Vector2(300, 400)
+		actor.foot = World.FREE
+		main._snap_camera()
+		main._begin_rewind()
+		var cursor: Vector2 = main.paint._to_screen(actor.p - Vector2(0, 34)) + Vector2(-150, -200)
+		main.mouse_vp = cursor
+		check(main.snap_input() == mode and SaveData.load_save().settings.snap_input == mode, "Saved snap mode " + mode)
+		if mode == "space":
+			click(main, cursor)
+			check(main.rewinding and main.pulse == 0, "Space-only blocks click")
+			press(main, KEY_SPACE)
+		else:
+			if mode == "mouse":
+				press(main, KEY_SPACE)
+				check(main.rewinding and main.pulse == 0, "Mouse-only blocks Space")
+			click(main, cursor)
+		check(not main.rewinding and main.cur_snaps.get(0, Vector2.ZERO).is_equal_approx(Vector2(-300,-400)), "Mouse aim retains 500 px/s in mode " + mode)
+		main.execute_ui_action("toggle_snap")
+
+func verify_air_snaps() -> void:
+	# 같은 초기 속력으로 발사하고 실제 120Hz 물리 틱을 진행해 최고점을 비교한다.
+	var world := World.new()
+	var actor := world.active()
+	var heights := []
+	for used in 3:
+		actor.p = Vector2(620, 650)
+		actor.foot = World.FREE
+		var v := World.compute_snap_velocity(Vector2(0, 775), Vector2.UP, actor.air_snaps)
+		world.apply_snap(0, v)
+		check(is_equal_approx(actor.v.length(), 775.0), "Snap %d retains launch speed" % (used + 1))
+		for t in 100:
+			world.step([0])
+			if actor.v.y >= 0.0: break
+		heights.append(650.0 - actor.p.y)
+	check(heights[0] > heights[1] and heights[1] > heights[2] and heights[2] > 0, "Measured apex gains in px %s" % [heights])
+	var frame := world.freeze()
+	actor.air_snaps = 0
+	world.restore(frame)
+	world.apply_snap(0, Vector2(0,-900))
+	check(actor.air_snaps == 3 and actor.v.y >= 0.0, "Fourth impulse is blocked after restoring snapshot")
+	for t in 120:
+		world.apply_snap(0, Vector2(0,-900))
+		world.step([0])
+		if actor.foot != World.FREE: break
+	check(actor.foot != World.FREE and actor.air_snaps == 0, "Restored limit blocks spam until landing, then recharges")
+	check(World.compute_snap_velocity(Vector2(0, 900), Vector2.UP, 3) == Vector2.ZERO and World.compute_snap_velocity(Vector2(0, 209), Vector2.UP) == Vector2.ZERO, "No preview after cap or below threshold")
+
 func run_all() -> void:
 	var had_save: bool = FileAccess.file_exists(SaveData.SAVE_PATH)
 	var prev_save_txt := ""
@@ -68,30 +206,21 @@ func run_all() -> void:
 	check(bell_ids == [5, 11, 18, 24], "ONLY the 4 Act Landmarks [5, 11, 18, 24] carry Great Bells")
 	check(quiet_ids == [6, 12, 19] and quiet_clean, "3 Quiet Halls [6, 12, 19] are puzzle-free breathing spaces")
 
-	# 3. Pure e = 0.93 Mechanical Energy Conservation
+	# 3. 조준 거리를 바꿔도 속도가 늘지 않아야 하며 연속 반발은 감쇠한다.
 	var test_v := Vector2(180.0, -780.0)
-	var c0: Vector2 = World.compute_snap_velocity(test_v, 0)
-	var c_pos: Vector2 = World.compute_snap_velocity(test_v, 1)
-	var c_neg: Vector2 = World.compute_snap_velocity(test_v, -1)
-	var max_allowed: float = test_v.length() * 0.93 + 0.01
-	check(c0.length() <= max_allowed and c_pos.length() <= max_allowed and c_neg.length() <= max_allowed, "Pure e=0.93 bound holds for steer=0,+1,-1")
-
-	var v_cur := Vector2(0.0, -775.0)
-	var apexes := []
-	for _k in 3:
-		v_cur = World.compute_snap_velocity(v_cur, 1)
-		apexes.append((v_cur.y * v_cur.y) / (2.0 * World.G_BASE))
-	check(float(apexes[1]) < float(apexes[0]) and float(apexes[2]) < float(apexes[1]), "Repeated midair flips strictly decay apex (%.1f -> %.1f -> %.1f px)" % [apexes[0], apexes[1], apexes[2]])
+	for aim in [Vector2.UP, Vector2(320, 180), Vector2(-160, -90)]:
+		var out := World.compute_snap_velocity(test_v, aim)
+		check(out.normalized().is_equal_approx(aim.normalized()) and is_equal_approx(out.length(), test_v.length()), "Mouse snap direction and first speed %s" % aim)
 
 	# 4. Unified Global Physics Proofs (all using global coordinates!)
-	# Zone 1: e=0.93 conversion + RelicGate crate throw
+	# Zone 1: Mouse conversion + RelicGate crate throw
 	var o1: Vector2 = World.zone_origin(1)
 	var z1_d := World.new(1, 1)
 	z1_d.active().p = o1 + Vector2(440.0, 480.0); z1_d.active().last = z1_d.active().p; z1_d.active().v.x = 375.0
 	for t in 120: z1_d.step([World.RIGHT | (World.JUMP if t == 0 else 0)])
 	var direct_failed: bool = z1_d.active().dead or z1_d.active().p.x < o1.x + 940.0 or z1_d.active().p.y > o1.y + 720.0
 	var z1_ok := World.new(1, 1)
-	var snap_v1: Vector2 = World.compute_snap_velocity(Vector2(120.0, -sqrt(2.0 * World.G_BASE * 430.0)), 1)
+	var snap_v1: Vector2 = World.compute_snap_velocity(Vector2(120.0, -sqrt(2.0 * World.G_BASE * 430.0)), Vector2(0.5, -sqrt(0.75)))
 	z1_ok.active().p = o1 + Vector2(540.0, 910.0); z1_ok.active().last = z1_ok.active().p
 	z1_ok.apply_snap(0, snap_v1)
 	var z1_cleared := false
@@ -99,13 +228,13 @@ func run_all() -> void:
 		z1_ok.step([World.RIGHT])
 		if not z1_ok.active().dead and z1_ok.active().p.x >= o1.x + 960.0 and z1_ok.active().p.y <= o1.y + 705.0 and z1_ok.active().foot != World.FREE:
 			z1_cleared = true; break
-	check(direct_failed and z1_cleared, "Zone 1 (e=0.93 Conversion): direct fails lintel; drop+snap clears spikes to far ledge")
+	check(direct_failed and z1_cleared, "Zone 1 (Mouse conversion): direct fails lintel; drop+snap clears spikes to far ledge")
 
 	var z1_cr := World.new(1, 1)
 	z1_cr.active().p = o1 + Vector2(1130.0, 700.0); z1_cr.active().last = z1_cr.active().p; z1_cr.active().face = 1
 	for t in 180:
-		var k1 := World.GRIP if t == 2 else (World.RIGHT if t < 18 else (World.RIGHT | World.GRIP if t == 18 else 0))
-		z1_cr.step([k1])
+		var k1 := World.GRIP if t == 2 else (World.RIGHT if t < 18 else (World.RIGHT | World.RELEASE if t == 18 else 0))
+		z1_cr.step([k1], [], [], [{"aim": Vector2(1, -1)}] if t == 18 else [])
 	check(z1_cr.zone_plates(1)[0].pressed and z1_cr.zone_gates(1)[0].open_t > 0.8, "Zone 1 (RelicGate): Crate opens BOTH RelicGate & Gate A")
 
 	# Zone 7: MONSOON reverse delivery
@@ -116,8 +245,8 @@ func run_all() -> void:
 	var dr7 = z7.zone_props(7)[0]
 	dr7.p = o7 + Vector2(570.0, 680.0); dr7.last = dr7.p
 	for t in 260:
-		var k := World.GRIP if t == 2 else (World.LEFT if t < 18 else (World.LEFT | World.GRIP if t == 18 else 0))
-		z7.step([0, k])
+		var k := World.GRIP if t == 2 else (World.LEFT if t < 18 else (World.LEFT | World.RELEASE if t == 18 else 0))
+		z7.step([0, k], [], [], [{}, {"aim": Vector2(-1, -1)}] if t == 18 else [])
 	check(z7.zone_plates(7)[0].pressed and z7.zone_gates(7)[0].open_t > 0.8, "Zone 7 (MONSOON): Drift sails LEFT through West Relic Gate onto Plate A")
 
 	# Zone 9: FROST Chladni A+B
@@ -131,8 +260,8 @@ func run_all() -> void:
 	var av9_b = z9_3.zone_props(9)[1]
 	av9_b.p = o9 + Vector2(990.0, 880.0); av9_b.last = av9_b.p
 	for t in 300:
-		var k := World.GRIP if t == 2 else (World.RIGHT if t < 36 else (World.RIGHT | World.GRIP if t == 36 else 0))
-		z9_3.step([0, 0, k])
+		var k := World.GRIP if t == 2 else (World.RIGHT if t < 36 else (World.RIGHT | World.RELEASE if t == 36 else 0))
+		z9_3.step([0, 0, k], [], [], [{}, {}, {"aim": Vector2(1, -0.5)}] if t == 36 else [])
 	check(z9_3.zone_plates(9)[0].pressed and z9_3.zone_plates(9)[1].pressed and z9_3.zone_gates(9)[0].open_t > 0.8, "Zone 9 (FROST A+B): Underwater Stillstone + Ice-Slide Anvil open A+B Gate")
 
 	# Zone 10: FROST Hover Ice-Bumper + !B
@@ -172,7 +301,7 @@ func run_all() -> void:
 	z16.people[1].p = o16 + Vector2(860.0, 720.0); z16.people[1].last = z16.people[1].p; z16.people[1].face = -1
 	for _t in 60: z16.step([0, 0])
 	var a2_open: bool = (z16.zone_gates(16)[1].open_t > 0.85)
-	z16.step([0, World.UP | World.LEFT | World.GRIP])
+	z16.step([0, World.LEFT | World.RELEASE], [], [], [{}, {"aim": Vector2(-235, -835)}])
 	for _t in 140: z16.step([0, 0])
 	check(a2_closed and a2_open and z16.zone_plates(16)[1].pressed and z16.zone_gates(16)[3].open_t > 0.8, "Zone 16 (!A AND C Abduction+Throw): opens !A2 & lands Echo on 210px Plate C")
 
@@ -295,7 +424,10 @@ func run_all() -> void:
 	var antichain_ok: bool = (iw.people[1].carry_kind == -1 and iw.people[0].carried_by == -1)
 	check(intent_ok and antichain_ok, "INTENT TARGETING & DEPTH-1 ANTI-CHAIN: prioritizes Crate & blocks chaining (intent=%s, cap=%s)" % [str(intent_ok), str(antichain_ok)])
 
-	# 6. REWIND SPEED & O(1) CACHE BENCHMARK (360 ticks forward w/ Echo -> 180 consecutive _back() calls!)
+	verify_air_snaps()
+	verify_controls(main)
+
+	# 6. REWIND SPEED & CACHE BENCHMARK (360 ticks forward w/ Echo -> 180 consecutive _back() calls!)
 	main.jump_to_sector(1)
 	main.running = true
 	for _t in 120:
@@ -321,9 +453,14 @@ func run_all() -> void:
 	main._begin_rewind()
 	for _r in 180:
 		main._back()
+		if _r in [11, 47, 119, 179]:
+			var elapsed_ticks := _r + 1
+			var distance: int = 360 - main.room.tick
+			var target: int = {12: 14, 48: 65, 120: 180, 180: 276}[elapsed_ticks]
+			check(absi(distance - target) <= 1, "Rewind %.2fs moves %d ticks (%.3fs)" % [elapsed_ticks / 120.0, distance, distance / 120.0])
 	var rewind_ms: int = Time.get_ticks_msec() - t0_ms
 	# Standalone prof.gd measured ~232 ms (<1.3 ms/tick) for 180 back steps; <450 ms prevents false CI jitter failures.
-	check(rewind_ms < 450 and main.room.tick < 150, "ZERO-LAG O(1) REWIND: 180 rewind ticks completed in %d ms (tick=%d)" % [rewind_ms, main.room.tick])
+	check(rewind_ms < 450 and main.room.tick < 150, "REWIND: 180 rewind ticks completed in %d ms (tick=%d)" % [rewind_ms, main.room.tick])
 
 	# 7. SEVERED SHIFT REWIND IN FINALE + DELAYED GREAT BELL THUD
 	main.jump_to_sector(5)

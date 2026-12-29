@@ -40,6 +40,7 @@ func _ready() -> void:
 	_build_reactive_music()
 	_build_ambience_beds()
 
+# 음악, 환경음, 효과음의 출력 경로를 분리한다. 되감기의 필터는 각 경로에 적용된다.
 func _setup_buses() -> void:
 	# Attach Master Limiter so boosted layered BGM + bells + SFX never clip!
 	var has_lim := false
@@ -129,6 +130,7 @@ func _cooldown_for(id: String) -> float:
 		"plate_on", "plate_off": return 0.08
 		_: return 0.025
 
+# 효과음 ID별 재생 간격과 동시 재생 수를 제한해 연속 충돌에서도 소리가 겹쳐 커지지 않게 한다.
 func play(id: String, pitch := 1.0, vol_add := 0.0) -> void:
 	if muted or sfx_vol <= 0.01 or not sounds.has(id):
 		return
@@ -179,6 +181,7 @@ func _load_ogg_or_fallback(slot_name: String, fallback: AudioStream) -> AudioStr
 			return res_s as AudioStream
 	return fallback
 
+# 되감기와 일시정지, 물속 여부를 받아 필터와 음량을 갱신한다. 물리 시간은 room.gd에서만 조정한다.
 func update_layers(echo_count: int, wind_vis: float, low_g_vis: float, delta: float, mood := "upper", env := "CALM", rewinding := false, paused_state := false, submerged := false, is_finale := false, near_rain := false, quiet_hall := false) -> void:
 	target_echo_layers = echo_count
 	finale_mode = is_finale

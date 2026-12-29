@@ -14,6 +14,9 @@ extends RefCounted
 # every vertical drop chute (5~9), S/DOWN descent inside every ascent chimney (16~20),
 # and solved gates latch open behind you so you can walk forward AND backward seamlessly!
 
+# 구역 편집 안내. origin은 전체 지도에서 이 방의 왼쪽 위 위치다. spawn, props, plates 등은
+# 방 안의 상대 좌표로 적는다. ledges는 [왼쪽 x, 오른쪽 x, 위 y, 아래 y] 순서다.
+# 발판과 문은 같은 ch로 연결한다. 투척 거리와 반발 감쇠는 world.gd에서 공통으로 조정한다.
 const SECTORS = [
 	# ==========================================================================
 	# ACT I · UPPER RESONANCE GALLERY (Moving EAST)
@@ -47,7 +50,7 @@ const SECTORS = [
 		],
 	},
 	{
-		# Zone 1: Pure e=0.93 460px Drop-to-500px Chasm Conversion + RelicGate Crate Throw
+		# Zone 1: Mouse-aimed 460px Drop-to-500px Chasm Conversion + RelicGate Crate Throw
 		"id": 1, "name": "낙하의 변환", "mood": "upper", "erosion": 0.04, "has_bell": false,
 		"origin": Vector2(2000.0, 70.0), "size": Vector2(1960.0, 1060.0),
 		"env": "CALM", "theme": 1, "bell_mode": "ANY", "has_pulley": false,
@@ -56,7 +59,7 @@ const SECTORS = [
 		"ledges": [
 			[0.0, 460.0, 480.0, 1060.0],     # Entry cliff flush with Zone 0 global y=550
 			[440.0, 960.0, 0.0, 370.0],      # Low lintel blocking direct jump/Echo Vault across chasm
-			[460.0, 960.0, 940.0, 1060.0],   # Deep 460px conversion well -> pure e=0.93 snap clears spikes!
+			[460.0, 960.0, 940.0, 1060.0],   # Deep 460px conversion well -> mouse-aimed snap clears spikes!
 			[960.0, 1960.0, 700.0, 1060.0],  # Far ledge 240px above well flush with Zone 2 at gy=770
 			[1260.0, 1640.0, 460.0, 506.0],  # Ceiling over Relic Gate
 			[1640.0, 1700.0, 0.0, 460.0],    # Wall above Gate A
@@ -554,7 +557,7 @@ const SECTORS = [
 		],
 	},
 	{
-		# Zone 14: MANDATORY E PAST-SELF GRAB & RUNNING THROW #1
+		# Zone 14: MANDATORY PAST-SELF GRAB & RUNNING THROW #1
 		"id": 14, "name": "던져진 여운", "mood": "mechanism", "erosion": 0.58, "has_bell": false,
 		"origin": Vector2(8415.0, 6370.0), "size": Vector2(1960.0, 1080.0),
 		"env": "CALM", "theme": 8, "bell_mode": "ANY", "has_pulley": false,
@@ -585,7 +588,7 @@ const SECTORS = [
 		],
 	},
 	{
-		# Zone 15: DILATE Viscosity + Pure e=0.93 Chrono-Dive + Double Crumbles + Orb
+		# Zone 15: DILATE Viscosity + Mouse-aimed Chrono-Dive + Double Crumbles + Orb
 		"id": 15, "name": "점성의 진자", "mood": "mechanism", "erosion": 0.63, "has_bell": false,
 		"origin": Vector2(6415.0, 6350.0), "size": Vector2(2000.0, 1220.0),
 		"env": "DILATE", "theme": 6, "bell_mode": "ANY", "has_pulley": false,
@@ -617,7 +620,7 @@ const SECTORS = [
 		],
 	},
 	{
-		# Zone 16: MANDATORY E ABDUCTION & 210px BALCONY THROW #2 (!A AND C)
+		# Zone 16: MANDATORY ABDUCTION & 210px BALCONY THROW #2 (!A AND C)
 		"id": 16, "name": "탈취된 자리", "mood": "mechanism", "erosion": 0.68, "has_bell": false,
 		"origin": Vector2(4455.0, 6350.0), "size": Vector2(1960.0, 1080.0),
 		"env": "CALM", "theme": 0, "bell_mode": "ANY", "has_pulley": false,
@@ -807,7 +810,7 @@ const SECTORS = [
 		],
 	},
 	{
-		# Zone 21: MANDATORY E PAST-SELF HIGH THROW #3 (GRAVITY 345px Balcony, flush gy=3890..2590)
+		# Zone 21: MANDATORY PAST-SELF HIGH THROW #3 (GRAVITY 345px Balcony, flush gy=3890..2590)
 		"id": 21, "name": "올려 던진 불씨", "mood": "core", "erosion": 0.85, "has_bell": false,
 		"origin": Vector2(-2753.0, 2590.0), "size": Vector2(1860.0, 1300.0),
 		"env": "GRAVITY", "theme": 5, "bell_mode": "ANY", "has_pulley": false,
