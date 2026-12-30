@@ -1,6 +1,6 @@
 extends SceneTree
-const World = preload("res://world.gd")
-const SaveData = preload("res://save_data.gd")
+const World = preload("res://systems/simulation/world.gd")
+const SaveData = preload("res://systems/save_data.gd")
 
 var main
 var dst := ""
@@ -24,8 +24,9 @@ func run_capture() -> void:
 		var rf := FileAccess.open(SaveData.SAVE_PATH, FileAccess.READ)
 		if rf: prev_save_txt = rf.get_as_text(); rf.close()
 
-	dst = OS.get_cmdline_user_args()[0] if OS.get_cmdline_user_args().size() > 0 else "C:/Users/shinw/.gemini/antigravity/brain/2b16dd9e-b496-4fe9-b43e-edd9ed897266/scratch"
-	main = load("res://room.tscn").instantiate()
+	dst = OS.get_cmdline_user_args()[0] if OS.get_cmdline_user_args().size() > 0 else ProjectSettings.globalize_path("user://captures")
+	DirAccess.make_dir_recursive_absolute(dst)
+	main = load("res://rooms/room.tscn").instantiate()
 	root.add_child(main)
 	main.set_muted(true)
 	main.set_physics_process(false)
@@ -82,4 +83,6 @@ func run_capture() -> void:
 	elif FileAccess.file_exists(SaveData.SAVE_PATH):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(SaveData.SAVE_PATH))
 
+	main.queue_free()
+	await process_frame
 	quit(0)

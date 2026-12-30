@@ -1,9 +1,9 @@
 """AGAIN v16.0 — Blender 5.3 Cycles Ancient Subterranean Architecture & Eroded Basalt Ruins.
 Renders TWO production assets in one run using AgX High Contrast lighting & Cycles denoising:
-  1. `res/ledge_tile.png` (512x512 RGBA): weathered irregular dark gothic basalt ashlar stonework
+  1. `assets/textures/ledge_tile.png` (512x512 RGBA): weathered irregular dark gothic basalt ashlar stonework
      with uneven recessed mortar seams, chipped top-edge coping, subtle wet-moonlight rim sheen,
      and ZERO copper straps or shiny yellow brass rivets!
-  2. `res/arch_ruins.png` (1600x1200 RGBA, 4x3 grid of 12 400x400 cells):
+  2. `assets/textures/arch_ruins.png` (1600x1200 RGBA, 4x3 grid of 12 400x400 cells):
      Row 0: (0,0) R_RUBBLE_SLOPE  (1,0) R_CORNER_SPALL  (2,0) R_BROKEN_PILLAR  (3,0) R_BURIED_GEAR
      Row 1: (0,1) R_CORBEL_ARCH   (1,1) R_VAULT_SPAN    (2,1) R_CEIL_FRACTURE  (3,1) R_CHAIN_COL
      Row 2: (0,2) R_DRAIN_PIPE    (1,2) R_PIPE_ELBOW    (2,2) R_BUTTRESS_PIER  (3,2) R_FG_CRAG
@@ -16,7 +16,7 @@ from math import pi, sin, cos
 from mathutils import Vector
 
 root = Path(__file__).resolve().parent
-out_dir = root.parent / 'res'
+out_dir = root.parent / 'assets' / 'textures'
 out_dir.mkdir(parents=True, exist_ok=True)
 
 

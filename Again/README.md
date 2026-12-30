@@ -1,4 +1,6 @@
-# AGAIN — 침묵의 공명기 (v18.0 Hand-Painted Dark Fairy-Tale Pilot · Zones 0 & 1)
+# AGAIN v4.3 — 침묵의 공명기
+
+[씬 구성과 개발 가이드](DEVELOPMENT.md) · [시작 씬](rooms/room.tscn)
 
 거대한 성소의 **24구역 봉인벽을 열기 위해 등불 본체(Master)가 아래 지하 공명기로 내려보낸 ‘단 하나의 파동(잔향)’이 바로 플레이어였다** — 0구역 첫 걸음부터 24구역 결말까지 모든 조작·건축·호흡(정적의 회랑)이 하나의 프랙탈 서사로 맞물리는 **25구역 연속 2.5D 타임루프 퍼즐**입니다.
 
@@ -41,11 +43,11 @@ Godot에서 아래 파일을 열고 상수 이름을 검색하세요. 상수 바
 `Again` 폴더에서 처음 한 번 `godot --headless --import`를 실행한 뒤 `godot --headless --script tests/verify_all.gd`를 실행합니다. 테스트는 기본값 기준으로 작성됐습니다. 배속을 변경하면 예상 이동 틱 수, 반발 횟수를 변경하면 연속 발동 검증값도 함께 검토하세요.
 
 ## v18.0 파일럿 핵심 변화 (0·1구역 비실사 다크 동화풍 회화 전면 교체 + 어린 아이 주인공)
-- **비실사 수채·잉크풍 아트워크 12종 (`res/pilot/`, `art/process_pilot_art.py`, `art/fix_pilot_pockets.py`)**:
+- **비실사 수채·잉크풍 아트워크 12종 (`assets/textures/pilot/`, `art/process_pilot_art.py`, `art/fix_pilot_pockets.py`)**:
   - **역전된 명암·원근 계층**: 먼 원경(`bg_far_sanctuary.png`, 평균 휘도 `0.53`)은 밝은 푸른 안개·달빛 줄기·거대 시계 고리가 감싸는 성소로 두고, 중경 고딕 폐허(`bg_mid_ruins.png`)를 지나 플레이어가 밟는 전경 지형(`terrain_rock_body.png`, 평균 휘도 `0.15`)을 무거운 유기적 화산암 실루엣으로 낮춰 직각 벽돌 격자를 완전히 제거했습니다.
   - **지형 가장자리 림 킷 & 소품 (`terrain_rim_caps.png`, `props_arch_pilot.png`, `props_mech_pilot.png`)**: 이끼 낀 석판 상단 캡, 절벽 어깨 코너, 깨진 천장 종유석, 경사 잔해 더미 / 숯불 철제 화로(실시간 불티·연기), 부러진 석주, **종을 안은 어린 아이 석상**, 낡은 깃발 / 오크·철제 유물 상자, 거석 격자문, 녹슨 철제 가시, 청동 발판으로 0·1구역을 통일했습니다.
   - **전경 프레임(`fg_silhouette.png`)**: 뿌리·종유석·암석 실루엣이 화면 외곽을 감싸며 좌측 절벽 위 등불 본체의 가시성을 유지합니다.
-- **비실사 어린 아이 주인공·등불 본체·잔향·`Husk` (`res/pilot/child_pilgrim_a.png`)**:
+- **비실사 어린 아이 주인공·등불 본체·잔향·`Husk` (`assets/textures/pilot/child_pilgrim_a.png`)**:
   - 성인 비율을 폐기하고, **커다란 뾰족 두건 비옷을 걸친 작고 여린 아이**(작은 상아빛 눈, `3×2 = 6`포즈: 서기, 졸린 눈으로 깨어나는 무릎 꿇기, 웅크리기, 달리기 A/통과/B)로 전 구역 캐릭터를 교체했습니다.
   - *(참고: 점프/낙하/착지/되감기/운반/등불 본체 전용 시트 B는 이미지 생성 429 쿼터 제한으로 대기 중이며, 현재는 시트 A의 자연스러운 기울기·스쿼시, 실제 유물 상자 소품 결합, 기존 등불 파츠+실시간 광원으로 깔끔하게 동작합니다.)*
 - **실시간 Godot 4 `PointLight2D` 노멀맵 조명 (`paint.gd`, `chiaroscuro.gdshader`)**:
@@ -56,7 +58,7 @@ Godot에서 아래 파일을 열고 상수 이름을 검색하세요. 상수 바
 
 ## v17.0 핵심 변화 (지형 ② · 탐험 ③ · 암시 오프닝 · 물성 ④ · 키아로스쿠로 ⑤ 전면 개편)
 - **② 직각 박스 완전 탈피 — GPU 텍스처 유기적 화산암 폴리곤 (`paint.gd`)**:
-  - `draw_rect` 직사각형 지형을 걷어내고, 물리 판정은 그대로 유지한 채 **`_ensure_rock_poly_cache()`**로 생성한 유기적 암벽 폴리곤(`draw_polygon` + 반복 매핑 `res/ledge_tile.png`)으로 전 구역을 다시 그렸습니다.
+  - `draw_rect` 직사각형 지형을 걷어내고, 물리 판정은 그대로 유지한 채 **`_ensure_rock_poly_cache()`**로 생성한 유기적 암벽 폴리곤(`draw_polygon` + 반복 매핑 `assets/textures/ledge_tile.png`)으로 전 구역을 다시 그렸습니다.
   - 굴곡진 상단 림라이트, 모따기된 절벽 어깨, 들쭉날쭉한 수직 암벽, 부서진 종유/하단 턱으로 진짜 지하 화산암 동굴 실루엣을 구현했습니다.
 - **③ 탐험 어드벤처 호흡 확장 — 대형 정적의 회랑 3곳 & 셋피스 (`campaigns.gd`, `world.gd`, `audio.gd`, `room.gd`, `paint.gd`)**:
   - **6구역 `침묵의 회랑` (`4280px`)**: 계단식 테라스, `S`로 지나가는 **58px 저층 아치**, 얕은 거울 물웅덩이, 멀리 안개 속 고가교를 걸어가는 **등불 본체 실루엣**.
@@ -65,9 +67,9 @@ Godot에서 아래 파일을 열고 상수 이름을 검색하세요. 상수 바
   - **총 64구의 침묵 `Husk`**(기존 포함 **65구**) 배치, 정적의 회랑 파노라마 줌(`0.62`, 전망대 `0.56` + `-110px` 상승 시야), 회랑 내 BGM 멜로디/잔향 성부 자동 덕킹(`quiet_hall := true`, 드론·환경음 강조; 일반 구역 볼륨·버스·리미터 변경 없음).
 - **0구역 비스포일러 도입 (`room.gd`, `paint.gd`)**:
   - 초반 반전을 미리 노출하던 파동 소환 연출과 소환음을 제거하고, 화로 곁에서 **무릎 꿇고 조용히 깨어나는 짧은 정적 도입**(2.0초 자동 해제, 0.8초 이후 `A/D/Space` 즉시 해제)으로 교체했습니다.
-- **④ 어두운 공포 물성 — Blender 5.3.1 Cycles 신규 소품 12종 (`art/foundry_props_dark.py` → `res/props_dark.png`)**:
+- **④ 어두운 공포 물성 — Blender 5.3.1 Cycles 신규 소품 12종 (`art/foundry_props_dark.py` → `assets/textures/props_dark.png`)**:
   - 철제 띠 석함(`crate`), 균열 청동 향로 구체(`orb`), 흑요석 정지석(`stillstone`), 그을린 와이어 부표(`drift`), 어두운 철제 자이로 튜닝포크(`hover`), 주철 주조 평형추(`anvil`), 3D 현무암 증기 분출구(`bounce_pad`), 균열 붕괴 석판(`crumble`), 은빛 끝 녹슨 가시(`spike`), 매립 철제 발판(`plate`), 철제 크랭크 대좌(`lever_base`), 거석 격자문(`gate`)으로 전 기믹 외형을 통일했습니다.
-- **⑤ 실시간 키아로스쿠로 셰이더 & 24포즈 전환 모션 (`chiaroscuro.gdshader`, `art/foundry_pilgrim_anim.py` → `res/pilgrim_anim.png`)**:
+- **⑤ 실시간 키아로스쿠로 셰이더 & 24포즈 전환 모션 (`chiaroscuro.gdshader`, `art/foundry_pilgrim_anim.py` → `assets/textures/pilgrim_anim.png`)**:
   - **`chiaroscuro.gdshader`**(`CanvasLayer 4` 포스트 프로세스 + `CanvasLayer 8` 선명한 UI 레이어 분리)로 균형 잡힌 S-커브 명암 대비, 최대 8개의 로컬 동적 광원 풀, 비네팅, 35mm 필름 그레인을 적용했습니다. (첫 캡처에서 어두웠던 중조·원경·소품 노출도 균형 있게 보정)
   - 캐릭터 스프라이트를 **4×6 = 24포즈**로 확장해 `WAKE_KNEEL`, `CROUCH_TRANS`, `GRIP_REACH`, `HEAVY_LAND` 전환 포즈를 추가하고 무깜빡임 달리기·호흡 주기와 상향된 잔향/`Husk` 밝기를 유지했습니다.
 
@@ -75,8 +77,8 @@ Godot에서 아래 파일을 열고 상수 이름을 검색하세요. 상수 바
 
 ## v16.0 핵심 변화 (지형 ② 직각 박스 탈피 전면 개편)
 - **Blender 5.3.1 Cycles 신규 건축 에셋 2종 (`art/foundry_arch.py`)**:
-  - **`res/ledge_tile.png` (512×512)**: 기존 구리 스트랩·황동 리벳 타일을 완전히 폐기하고, 불규칙한 현무암 이음매와 젖은 달빛 광택만 남은 고대 지하 석조 타일로 전면 교체했습니다.
-  - **`res/arch_ruins.png` (1600×1200, 12종 RGBA 파츠)**: 무너진 경사 석재 더미(`R_RUBBLE_SLOPE`), 균열·이끼 외곽 모서리(`R_CORNER_SPALL`), 기울어진 부서진 돌기둥(`R_BROKEN_PILLAR`), 반쯤 묻힌 대형 톱니(`R_BURIED_GEAR`), 고딕 곡선 코벨(`R_CORBEL_ARCH`), 첨두 아치 교량(`R_VAULT_SPAN`), 철근 노출 붕괴 천장(`R_CEIL_FRACTURE`), 거대 사슬 기둥(`R_CHAIN_COL`), 주철 배수관·90° 엘보(`R_DRAIN_PIPE`/`R_PIPE_ELBOW`), 중경 버팀 기둥(`R_BUTTRESS_PIER`), 전경 암벽 실루엣(`R_FG_CRAG`)을 제작했습니다.
+  - **`assets/textures/ledge_tile.png` (512×512)**: 기존 구리 스트랩·황동 리벳 타일을 완전히 폐기하고, 불규칙한 현무암 이음매와 젖은 달빛 광택만 남은 고대 지하 석조 타일로 전면 교체했습니다.
+  - **`assets/textures/arch_ruins.png` (1600×1200, 12종 RGBA 파츠)**: 무너진 경사 석재 더미(`R_RUBBLE_SLOPE`), 균열·이끼 외곽 모서리(`R_CORNER_SPALL`), 기울어진 부서진 돌기둥(`R_BROKEN_PILLAR`), 반쯤 묻힌 대형 톱니(`R_BURIED_GEAR`), 고딕 곡선 코벨(`R_CORBEL_ARCH`), 첨두 아치 교량(`R_VAULT_SPAN`), 철근 노출 붕괴 천장(`R_CEIL_FRACTURE`), 거대 사슬 기둥(`R_CHAIN_COL`), 주철 배수관·90° 엘보(`R_DRAIN_PIPE`/`R_PIPE_ELBOW`), 중경 버팀 기둥(`R_BUTTRESS_PIER`), 전경 암벽 실루엣(`R_FG_CRAG`)을 제작했습니다.
 - **25개 전 구역 자동 건축 실루엣 시스템 (`paint.gd`)**:
   - 물리 판정(`world.gd`, `campaigns.gd`, `room.gd`, `audio.gd`, `save_data.gd`)을 **100% 그대로 유지**한 채, 모든 지형 모서리·계단·교량 하부·천장 끝단·깊은 바닥·배경 기둥에 Cycles 파츠를 자동 배치했습니다.
   - `_near_interactive()`로 발판·레버·문·가시·종·화로 주변 가독성을 보호하고, 전경 암벽(`1.04x` 패럴랙스)을 바닥 암반 안쪽에 고정했습니다.

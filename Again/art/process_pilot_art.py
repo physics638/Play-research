@@ -3,8 +3,8 @@ from collections import deque
 import bpy
 import numpy as np
 
-SRC = r"C:\Users\shinw\.gemini\antigravity\brain\2b16dd9e-b496-4fe9-b43e-edd9ed897266"
-OUT = r"C:\Users\shinw\.gemini\antigravity\scratch\AGAIN\res\pilot"
+SRC = os.environ.get("AGAIN_PILOT_SRC", os.path.join(os.path.dirname(os.path.abspath(__file__)), "pilot_source"))
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "textures", "pilot")
 os.makedirs(OUT, exist_ok=True)
 
 FILES = {

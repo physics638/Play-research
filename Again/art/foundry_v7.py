@@ -1,5 +1,5 @@
 """AGAIN v7.0 — Blender 5.3 Cycles Unified Foreground Props & Architecture Atlas.
-Renders `res/props_v7.png` (1600x1200, 4x3 grid of 400x400 cells) using the EXACT
+Renders `assets/textures/props_v7.png` (1600x1200, 4x3 grid of 400x400 cells) using the EXACT
 same AgX High Contrast lighting, Principled BSDF bump grain, and obsidian/brass/
 crimson-velvet palette as `cast.png`, `relics_v2.png`, and `bg_*.png`.
 
@@ -375,7 +375,7 @@ def build_props_v7():
     # Small stitched edge crease bead for tactile woven cloth look
     tube([(cx - 135.0 + ut * 270.0, cy + 48.0 * (1.0 - 0.42 * ut) + sin(ut * pi * 2.0) * 14.0, 14.0 + 16.0 * sin(ut * pi * 2.5)) for ut in [k / 16.0 for k in range(17)]], 4.5, scarf_cloth)
 
-    out_dir = root.parent / 'res'
+    out_dir = root.parent / 'assets' / 'textures'
     out_dir.mkdir(parents=True, exist_ok=True)
     r.filepath = str(out_dir / 'props_v7.png')
     b.ops.wm.save_as_mainfile(filepath=str(root / 'props_v7.blend'), compress=True, relative_remap=False)

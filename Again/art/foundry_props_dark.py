@@ -1,5 +1,5 @@
 """AGAIN v17.0 — Blender 5.3.1 Cycles Dark Gritty Horror Props Atlas.
-Renders `res/props_dark.png` (1600x1200 RGBA, 4x3 grid of 12 400x400 cells, AgX High Contrast).
+Renders `assets/textures/props_dark.png` (1600x1200 RGBA, 4x3 grid of 12 400x400 cells, AgX High Contrast).
 Replaces every bright/arcade prop with weathered industrial cast-iron, cracked basalt,
 oxidized bronze, and charred wood inspired by INSIDE / Little Nightmares.
 
@@ -19,7 +19,7 @@ from math import pi, sin, cos
 from mathutils import Vector
 
 root = Path(__file__).resolve().parent
-out_dir = root.parent / 'res'
+out_dir = root.parent / 'assets' / 'textures'
 out_dir.mkdir(parents=True, exist_ok=True)
 
 

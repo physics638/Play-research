@@ -1,7 +1,7 @@
 """AGAIN v4 — Blender 5.3 Cycles Expansion Asset Foundry.
 Renders 4 brand-new distinct dark-chiaroscuro backdrops (Sunken Cathedral,
 Ash Foundry, Broken Observatory, Forgotten Archive) + new special relics sheet
-(Hover Core, Anvil Counterweight, Standing Brazier) into res/.
+(Hover Core, Anvil Counterweight, Standing Brazier) into assets/textures/.
 """
 import bpy as b
 import math
@@ -154,7 +154,7 @@ def begin(W, H, scale=1, seed=77, key_col=(1.0, .74, .44), fill_col=(.30, .54, .
     area(.10, .24, .50, 820, .48, fill_col)
 
 def save(name):
-    out_dir = root.parent / 'res'
+    out_dir = root.parent / 'assets' / 'textures'
     out_dir.mkdir(parents=True, exist_ok=True)
     r.filepath = str(out_dir / (name + '.png'))
     b.ops.wm.save_as_mainfile(filepath=str(root / (name + '.blend')), compress=True, relative_remap=False)

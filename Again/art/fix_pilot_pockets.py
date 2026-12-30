@@ -2,7 +2,7 @@ import os
 import bpy
 import numpy as np
 
-OUT = r"C:\Users\shinw\.gemini\antigravity\scratch\AGAIN\res\pilot"
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "textures", "pilot")
 
 def load_rgba(path):
     img = bpy.data.images.load(path, check_existing=False)

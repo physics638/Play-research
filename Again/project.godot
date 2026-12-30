@@ -2,7 +2,8 @@ config_version=5
 
 [application]
 config/name="AGAIN"
-run/main_scene="res://room.tscn"
+config/version="4.3"
+run/main_scene="res://rooms/room.tscn"
 config/features=PackedStringArray("4.5", "GL Compatibility")
 boot_splash/show_image=false
 boot_splash/bg_color=Color(0.055,0.14,0.18,1)

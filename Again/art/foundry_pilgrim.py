@@ -1,5 +1,5 @@
 """AGAIN v11.0 — Blender 5.3 Cycles Dark Gothic Pilgrim Atlas.
-Renders `res/pilgrim.png` (1600x800, 4x2 grid of 400x400 cells) using AgX High Contrast,
+Renders `assets/textures/pilgrim.png` (1600x800, 4x2 grid of 400x400 cells) using AgX High Contrast,
 dramatic moonlight rim lighting, and high-detail cloth/bone bump textures.
 
 Grid Layout (cell = 400x400, facing RIGHT):
@@ -343,7 +343,7 @@ def build_pilgrim_atlas():
     sphere(cx + 38.0, cy - 60.0, 26.0, 28.0, 38.0, 30.0, void_m)
     box(cx + 42.0, cy - 62.0, 52.0, 16.0, 4.0, 8.0, bone, 0.5)
 
-    out_dir = root.parent / 'res'
+    out_dir = root.parent / 'assets' / 'textures'
     out_dir.mkdir(parents=True, exist_ok=True)
     r.filepath = str(out_dir / 'pilgrim.png')
     b.ops.wm.save_as_mainfile(filepath=str(root / 'pilgrim.blend'), compress=True, relative_remap=False)

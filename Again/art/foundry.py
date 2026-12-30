@@ -185,7 +185,7 @@ def begin(W, H, scale=1, seed=43, key_col=(1.0, .74, .44), fill_col=(.34, .58, .
     area(.08, .22, .52, 760, .48, fill_col)
 
 def save(name):
-    out_dir = root.parent / 'res'
+    out_dir = root.parent / 'assets' / 'textures'
     out_dir.mkdir(parents=True, exist_ok=True)
     r.filepath = str(out_dir / (name + '.png'))
     b.ops.wm.save_as_mainfile(filepath=str(root / (name + '.blend')), compress=True, relative_remap=False)

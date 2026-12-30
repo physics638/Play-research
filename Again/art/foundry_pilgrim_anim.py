@@ -1,5 +1,5 @@
 """AGAIN v13.0 — Blender 5.3.1 Cycles Somber Dark Horror Pilgrim Sheet.
-Renders `res/pilgrim_anim.png` (1600x2000, 4x5 grid of 400x400 cells, RGBA, AgX High Contrast).
+Renders `assets/textures/pilgrim_anim.png` (1600x2000, 4x5 grid of 400x400 cells, RGBA, AgX High Contrast).
 
 Design philosophy (LIMBO / INSIDE / Little Nightmares restraint):
 - Tall, lean, quiet, ominous silhouette — ZERO busy fluttering scarves or cartoon arm flailing!
@@ -440,7 +440,7 @@ def main():
     for (col, row), p in POSES.items():
         build_pose(col, row, p, mats)
 
-    out_dir = root.parent / 'res'
+    out_dir = root.parent / 'assets' / 'textures'
     out_dir.mkdir(parents=True, exist_ok=True)
     r.filepath = str(out_dir / 'pilgrim_anim.png')
     b.ops.wm.save_as_mainfile(filepath=str(root / 'pilgrim_anim.blend'), compress=True, relative_remap=False)

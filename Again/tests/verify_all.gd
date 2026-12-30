@@ -1,7 +1,7 @@
 extends SceneTree
-const World = preload("res://world.gd")
-const Campaigns = preload("res://campaigns.gd")
-const SaveData = preload("res://save_data.gd")
+const World = preload("res://systems/simulation/world.gd")
+const Campaigns = preload("res://data/campaigns.gd")
+const SaveData = preload("res://systems/save_data.gd")
 
 var ok := true
 
@@ -208,8 +208,8 @@ func run_all() -> void:
 	# 1. Assets check (including new Blender Cycles dark Pilgrim!)
 	check(not FileAccess.file_exists("res://editor.gd"), "Stage Workshop (editor.gd) is deleted")
 	check(not FileAccess.file_exists("res://stage3d.gd"), "Low-poly 3D renderer (stage3d.gd) is deleted")
-	check(ResourceLoader.exists("res://res/pilgrim.png"), "New Blender 5.3 dark gothic Pilgrim atlas (pilgrim.png) exists and loads")
-	check(ResourceLoader.exists("res://res/pilgrim_anim.png"), "Full-body animated Pilgrim sprite sheet (pilgrim_anim.png) exists and loads")
+	check(ResourceLoader.exists("res://assets/textures/pilgrim.png"), "New Blender 5.3 dark gothic Pilgrim atlas (pilgrim.png) exists and loads")
+	check(ResourceLoader.exists("res://assets/textures/pilgrim_anim.png"), "Full-body animated Pilgrim sprite sheet (pilgrim_anim.png) exists and loads")
 	check(Campaigns.SECTORS.size() == 25, "Unified world contains exactly 25 zones (22 puzzle + 3 quiet halls)")
 
 	# 2. Non-overlapping flush global zone check + 4 Great Bells + 3 Quiet Halls
@@ -379,7 +379,7 @@ func run_all() -> void:
 	check(recoiled_echo and recoiled_p0 and z24.master_released and z24.finale_completed, "Zone 24 (Fractal-Echo Climax): ALL echoes recoil; Gate A+B releases waiting Lantern-Bearer")
 
 	# 5. LIVE SCENE: Audio Loudness + 0-Echo BGM + TRUE BIDIRECTIONAL WALKING (0 -> 1 -> 0 -> 1)!
-	var main = load("res://room.tscn").instantiate()
+	var main = load("res://rooms/room.tscn").instantiate()
 	root.add_child(main)
 	main.set_physics_process(false)
 	await process_frame
@@ -519,4 +519,6 @@ func run_all() -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(SaveData.SAVE_PATH))
 
 	print("ALL TESTS ", "PASSED" if ok else "FAILED")
+	main.queue_free()
+	await process_frame
 	quit(0 if ok else 1)
